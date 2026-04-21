@@ -2,9 +2,11 @@
 
 #include "hk/Result.h"
 #include "hk/ValueOrResult.h"
+#include "hk/container/Span.h"
 #include "hk/services/sm.h"
 #include "hk/services/socket/address.h"
 #include "hk/services/socket/config.h"
+#include "hk/services/socket/poll.h"
 #include "hk/sf/sf.h"
 #include "hk/sf/utils.h"
 #include "hk/svc/api.h"
@@ -28,7 +30,7 @@ namespace hk::socket {
             , mMonitorService(std::forward<sf::Service>(monitor)) { }
 
         template <util::TemplateString Name = "bsd:u">
-        static ValueOrResult<Socket*> initialize(const ServiceConfig& config, const std::span<u8> socketBuffer) {
+        static ValueOrResult<Socket*> initialize(const ServiceConfig& config, const Span<u8> socketBuffer) {
             sf::Service mainService = HK_TRY(sm::ServiceManager::instance()->getServiceHandle<Name>()),
                         monitorService = HK_TRY(sm::ServiceManager::instance()->getServiceHandle<Name>());
             createInstance(move(mainService), move(monitorService));
@@ -44,16 +46,17 @@ namespace hk::socket {
             return mMonitorService.invokeRequest(move(request));
         }
 
-        Result registerClient(const ServiceConfig& config, const std::span<u8> socketBuffer) {
+        Result registerClient(const ServiceConfig& config, const Span<u8> socketBuffer) {
             Handle handle;
             HK_TRY(svc::CreateTransferMemory(&handle, ptr(socketBuffer.data()), socketBuffer.size_bytes(), svc::MemoryPermission_None));
-            std::array<u8, 0x30> input = sf::packInput(config, u64(0), u64(socketBuffer.size_bytes()));
+            auto input = sf::packInput(config, u64(0), u64(socketBuffer.size_bytes()));
             auto request = sf::Request(this, 0, &input);
             request.addCopyHandle(handle);
             request.setSendPid();
             return invokeRequest(move(request));
         }
 
+        // A tuple of return value and errno.
         using Ret = Tuple<s32, s32>;
 
     private:
@@ -73,67 +76,72 @@ namespace hk::socket {
             auto request = sf::Request(this, Id, &input);
 
             request.addOutAutoselect(address, sizeof(A));
-            return (invokeRequest(move(request), sf::inlineDataExtractor<Ret>()));
+            return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
         }
 
     public:
         ValueOrResult<Ret> socket(AddressFamily domain, Type type, Protocol protocol) {
-            std::array<u8, 12> input = sf::packInput(u32(domain), u32(type), u32(protocol));
-            return (invokeRequest(sf::Request(this, 2, &input), sf::inlineDataExtractor<Ret>()));
+            auto input = sf::packInput(u32(domain), u32(type), u32(protocol));
+            return invokeRequest(sf::Request(this, 2, &input), sf::inlineDataExtractor<Ret>());
         }
 
-        ValueOrResult<Ret> recv(s32 fd, std::span<u8> buffer, s32 flags) {
+        ValueOrResult<Ret> poll(Span<PollFd> fds, s32 timeout) {
+            auto input = sf::packInput(u32(fds.size()), timeout);
+            static_assert(sizeof(input) == 8);
+
+            auto request = sf::Request(this, 6, &input);
+            request.addInAutoselect<PollFd>(fds);
+            request.addOutAutoselect<PollFd>(fds);
+            return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
+        }
+
+        ValueOrResult<Ret> recv(s32 fd, Span<u8> buffer, s32 flags) {
             auto input = sf::packInput(fd, flags);
             auto request = sf::Request(this, 8, &input);
 
-            request.addOutAutoselect(buffer.data(), buffer.size_bytes());
-            return (invokeRequest(move(request), sf::inlineDataExtractor<Ret>()));
+            request.addOutAutoselect(buffer);
+            return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
         }
 
         template <typename A, typename T>
             requires(std::is_convertible<A*, SocketAddr*>::value)
-        ValueOrResult<Ret> recvFrom(s32 fd, std::span<u8> buffer, s32 flags, const A& address) {
+        ValueOrResult<Ret> recvFrom(s32 fd, Span<u8> buffer, s32 flags, const A& address) {
             auto input = sf::packInput(fd, flags);
             auto request = sf::Request(this, 9, &input);
 
-            request.addOutAutoselect(buffer.data(), buffer.size_bytes());
+            request.addOutAutoselect(buffer);
             request.addOutAutoselect(&address, sizeof(A));
-            return (invokeRequest(move(request), sf::inlineDataExtractor<Ret>()));
+            return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
         }
 
         template <typename T>
-        ValueOrResult<Ret> send(s32 fd, std::span<const T> data, s32 flags) {
+        ValueOrResult<Ret> send(s32 fd, Span<const T> data, s32 flags) {
             auto input = sf::packInput(fd, flags);
             auto request = sf::Request(this, 10, &input);
 
-            request.addInAutoselect(data.data(), data.size_bytes());
+            request.addInAutoselect(data);
 
-            return (invokeRequest(move(request), sf::inlineDataExtractor<Ret>()));
+            return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
         }
 
         template <typename A, typename T>
             requires(std::is_convertible<A*, SocketAddr*>::value)
-        ValueOrResult<Ret> sendTo(s32 fd, std::span<const T> data, s32 flags, const A& address) {
+        ValueOrResult<Ret> sendTo(s32 fd, Span<const T> data, s32 flags, const A& address) {
             auto input = sf::packInput(fd, flags);
             auto request = sf::Request(this, 11, &input);
-            request.addInAutoselect(data.data(), data.size_bytes());
+            request.addInAutoselect(data);
             request.addInAutoselect(&address, sizeof(SocketAddrIpv4));
-            request.enableDebug(true, true);
-            return (invokeRequest(move(request), sf::inlineDataExtractor<Ret>()));
+            return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
         }
 
         ValueOrResult<Tuple<s32, s32, SocketAddrIpv4>> accept(s32 fd) {
             SocketAddrIpv4 outAddr;
-            auto input = sf::packInput(fd, sizeof(outAddr));
-            auto request = sf::Request(this, 12, &input);
+            auto request = sf::Request(this, 12, &fd);
 
             request.addOutAutoselect(&outAddr, sizeof(outAddr));
 
-            return invokeRequest(move(request), sf::inlineDataExtractor<Tuple<s32, s32, u32>>())
-                .map([=](Tuple<s32, s32, u32> tuple) -> Tuple<s32, s32, SocketAddrIpv4> {
-                    u32 _addrlen = tuple.c;
-                    return { tuple.a, tuple.b, outAddr };
-                });
+            auto [outFd, errno, _addrlen] = HK_TRY(invokeRequest(move(request), sf::inlineDataExtractor<Tuple<s32, s32, u32>>()));
+            return Tuple<s32, s32, SocketAddrIpv4>(outFd, errno, outAddr);
         }
 
         template <typename A>
@@ -160,11 +168,11 @@ namespace hk::socket {
             return inFdOutAddress<16>(fd, address);
         }
 
-        ValueOrResult<Ret> getSockOpt(s32 fd, s32 level, s32 optName, std::span<u8> opt) {
+        ValueOrResult<Ret> getSockOpt(s32 fd, s32 level, s32 optName, Span<u8> opt) {
             auto input = sf::packInput(fd, level, optName);
             auto request = sf::Request(this, 17, &input);
 
-            request.addOutAutoselect(opt.data(), opt.size_bytes());
+            request.addOutAutoselect(opt);
             return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
         }
 
@@ -180,18 +188,18 @@ namespace hk::socket {
             return sf::invokeSimple<Ret>(this, 20, fd, cmd, flags);
         }
 
-        ValueOrResult<Ret> setSockOpt(s32 fd, s32 level, s32 optName, std::span<const u8> opt) {
+        ValueOrResult<Ret> setSockOpt(s32 fd, s32 level, s32 optName, Span<const u8> opt) {
             auto input = sf::packInput(fd, level, optName);
             auto request = sf::Request(this, 21, &input);
 
-            request.addInAutoselect(opt.data(), opt.size_bytes());
+            request.addInAutoselect(opt);
 
             return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
         }
 
         template <typename T>
         hk_alwaysinline inline ValueOrResult<Ret> setSockOpt(s32 fd, s32 level, s32 optName, const T& opt) {
-            return setSockOpt(fd, level, optName, std::span<const u8>(&opt, sizeof(T)));
+            return setSockOpt(fd, level, optName, Span<const u8>(&opt, sizeof(T)));
         }
 
         ValueOrResult<Ret> shutdown(s32 fd, s32 how) {
@@ -202,18 +210,18 @@ namespace hk::socket {
             return sf::invokeSimple<Ret>(this, 23, how);
         }
 
-        ValueOrResult<Ret> write(s32 fd, std::span<const u8> data) {
+        ValueOrResult<Ret> write(s32 fd, Span<const u8> data) {
             auto request = sf::Request(this, 24, &fd);
 
-            request.addInAutoselect(data.data(), data.size_bytes());
+            request.addInAutoselect(data);
 
             return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
         }
 
-        ValueOrResult<Ret> read(s32 fd, std::span<u8> buffer) {
+        ValueOrResult<Ret> read(s32 fd, Span<u8> buffer) {
             auto request = sf::Request(this, 25, &fd);
 
-            request.addOutAutoselect(buffer.data(), buffer.size_bytes());
+            request.addOutAutoselect(buffer);
 
             return invokeRequest(move(request), sf::inlineDataExtractor<Ret>());
         }
@@ -226,7 +234,7 @@ namespace hk::socket {
             return sf::invokeSimple<Ret>(this, 27, fd);
         }
 
-        // Ret recvMMsg(s32 fd, std::span<u8> buffer, u32 n, s32 flags, /* timespec */);
+        // Ret recvMMsg(s32 fd, Span<u8> buffer, u32 n, s32 flags, /* timespec */);
     };
 
 } // namespace hk::socket

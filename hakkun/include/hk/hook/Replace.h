@@ -3,9 +3,9 @@
 #include "hk/Result.h"
 #include "hk/hook/InstrUtil.h"
 #include "hk/hook/results.h"
+#include "hk/prim/traits/Function.h"
 #include "hk/ro/RoUtil.h"
 #include "hk/util/Context.h"
-#include "hk/util/Lambda.h"
 #include <type_traits>
 
 namespace hk::hook {
@@ -59,6 +59,11 @@ namespace hk::hook {
             HK_UNLESS(module != nullptr, ResultOutOfBounds());
 
             return installAtOffset(module, ptr(addr) - module->range().start());
+        }
+
+        template <typename T, typename R, typename... Args>
+        Result installAtPtr(R (T::*addr)(Args...)) {
+            return installAtPtr(pun<void*>(addr));
         }
 
         template <util::TemplateString Symbol>

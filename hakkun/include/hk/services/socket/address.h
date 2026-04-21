@@ -23,7 +23,10 @@ namespace hk::socket {
     };
 
     enum class Protocol : u8 {
-        Tcp = 2,
+        // "dummy for IP" -libnx bsd header vendor
+        Ip = 0,
+        Icmp = 1,
+        Tcp = 6,
         Udp = 17,
     };
 
@@ -40,7 +43,7 @@ namespace hk::socket {
     class SocketAddrIpv4 : public SocketAddr {
         u16 mPort = 0;
         u32 mAddress = 0;
-        u64 _8 = {};
+        u64 _8 = { };
 
     public:
         constexpr SocketAddrIpv4()
@@ -60,7 +63,7 @@ namespace hk::socket {
 
             constexpr const auto parseOctet = [](const char*& text, bool lastOctet) -> ValueOrResult<u8> {
                 if (!text)
-                    HK_ABORT("null text", 0);
+                    HK_ABORT("null text");
 
                 u16 value = 0;
                 for (u8 i = 0; i < 4; i++) {
@@ -82,7 +85,7 @@ namespace hk::socket {
             };
 
             u32 value2 = 0;
-            u8 octets[4] = {};
+            u8 octets[4] = { };
             for (u8 i = 0; i < 4; i++) {
                 octets[i] = HK_TRY(parseOctet(text, i == 3));
                 value2 <<= 8;
@@ -92,15 +95,13 @@ namespace hk::socket {
             return std::byteswap(value2);
         }
 
-        template <util::TemplateString address>
+        template <util::TemplateString Address>
         consteval static SocketAddrIpv4 parse(u16 port) {
-            static_assert(__builtin_strlen(address.value) <= 15, "IPv4 addresses are no longer than 15 characters");
-            constexpr ValueOrResult<u32> result = parseAddress(address.value);
-            static_assert(Result(result).getDescription() == 0);
+            static_assert(__builtin_strlen(Address.value) <= 15, "IPv4 addresses are no longer than 15 characters");
+            constexpr u32 address = parseAddress(Address.value);
 
             return SocketAddrIpv4(
-                port,
-                result.value());
+                port, address);
         }
 
         static ValueOrResult<SocketAddrIpv4> parse(const char* address, u16 port) {

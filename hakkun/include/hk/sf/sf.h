@@ -2,14 +2,14 @@
 
 #include "hk/Result.h"
 #include "hk/ValueOrResult.h"
+#include "hk/container/FixedVec.h"
 #include "hk/diag/diag.h"
+#include "hk/prim/traits/Function.h"
 #include "hk/sf/cmif.h"
 #include "hk/sf/hipc.h"
 #include "hk/svc/api.h"
 #include "hk/svc/types.h"
 #include "hk/types.h"
-#include "hk/util/FixedVec.h"
-#include "hk/util/Lambda.h"
 #include "hk/util/Stream.h"
 #include <cstddef>
 #include <cstring>
@@ -18,11 +18,7 @@
 
 /*
 Untested:
-- buffers
-- statics
 - recv statics
-- domains
-    - subservices
 */
 
 namespace hk::sf {
@@ -52,30 +48,35 @@ namespace hk::sf {
         }
 
         static Service domainSubservice(Service* parent, u32 object) {
-            return Service(parent->mSession, object, false);
+            return Service(parent->mSession, object, false, parent->mPointerBufferSize);
         }
 
         Result release();
 
-        Service(Handle session, std::optional<u32> object, bool isRoot)
+        Service(Handle session, std::optional<u32> object, bool isRoot, u16 pointerBufferSize)
             : mSession(session)
             , mObject(object)
-            , mOwnedHandle(isRoot) { }
+            , mOwnedHandle(isRoot)
+            , mPointerBufferSize(pointerBufferSize) { }
 
     public:
         Service(Service&& old)
             : mSession(old.mSession)
-            , mOwnedHandle(old.mOwnedHandle) {
+            , mObject(old.mObject)
+            , mOwnedHandle(old.mOwnedHandle)
+            , mPointerBufferSize(old.mPointerBufferSize) {
             old.mSession = 0;
             old.mOwnedHandle = false;
+            old.mObject = std::nullopt;
         }
+
         Service(Handle handle)
             : mSession(handle)
             , mObject(std::nullopt)
             , mOwnedHandle(true) { }
 
         static Service fromHandle(Handle session) {
-            return Service(session, std::nullopt, false);
+            return Service(session, std::nullopt, false, std::numeric_limits<u16>::max());
         }
 
         ~Service() {
@@ -86,15 +87,19 @@ namespace hk::sf {
             }
         }
 
-        Handle handle() {
+        Handle handle() const {
             return mSession;
         }
 
-        bool isDomain() {
+        std::optional<u32> objectId() const {
+            return mObject;
+        }
+
+        bool isDomain() const {
             return mObject.has_value();
         }
 
-        bool isDomainSubservice() {
+        bool isDomainSubservice() const {
             return !mOwnedHandle;
         }
 
@@ -124,17 +129,18 @@ namespace hk::sf {
         u16 mServerPointerSize = 0;
         u32 mCommandId = 0;
         u32 mToken = 0;
+        u32 mHardcodedDataSize = 0;
         cmif::DomainTag mDomainTag = cmif::DomainTag::Request;
-        util::FixedVec<u32, 8> mObjects;
-        util::FixedVec<Handle, 8> mHipcCopyHandles;
-        util::FixedVec<Handle, 8> mHipcMoveHandles;
-        util::FixedVec<hipc::Static, 8> mHipcSendStatics;
-        util::FixedVec<hipc::Buffer, 8> mHipcSendBuffers;
-        util::FixedVec<hipc::Buffer, 8> mHipcReceiveBuffers;
-        util::FixedVec<hipc::Buffer, 8> mHipcExchangeBuffers;
-        util::FixedVec<hipc::ReceiveStatic, 8> mHipcReceiveStatics;
-        util::FixedVec<u16, 8> mHipcOutPointerSizes;
-        std::span<const u8> mData = {};
+        FixedVec<u32, 8> mObjects;
+        FixedVec<Handle, 8> mHipcCopyHandles;
+        FixedVec<Handle, 8> mHipcMoveHandles;
+        FixedVec<hipc::Static, 8> mHipcSendStatics;
+        FixedVec<hipc::Buffer, 8> mHipcSendBuffers;
+        FixedVec<hipc::Buffer, 8> mHipcReceiveBuffers;
+        FixedVec<hipc::Buffer, 8> mHipcExchangeBuffers;
+        FixedVec<hipc::ReceiveStatic, 8> mHipcReceiveStatics;
+        FixedVec<u16, 8> mHipcOutPointerSizes;
+        Span<const u8> mData = { };
 
         friend class Service;
         // dedicated constructor for cmif::QueryPointerSize
@@ -151,7 +157,7 @@ namespace hk::sf {
             , mServerPointerSize(service->pointerBufferSize())
             , mData(cast<const u8*>(data), sizeof(T)) { }
         template <typename T>
-        Request(Service* service, u32 command, const std::span<T>& data)
+        Request(Service* service, u32 command, const Span<T>& data)
             : mCommandId(command)
             , mServerPointerSize(service->pointerBufferSize())
             , mData(cast<const u8*>(data.data()), data.size_bytes()) { }
@@ -159,7 +165,7 @@ namespace hk::sf {
         constexpr void setDomainClose() {
             mDomainTag = cmif::DomainTag::Close;
         }
-            
+
         constexpr void enableDebug(bool before = true, bool after = true) {
             mPrintRequest = before;
             mPrintResponse = after;
@@ -171,7 +177,11 @@ namespace hk::sf {
         }
 
         constexpr void setToken(u32 token) {
-            this->mToken = token;
+            mToken = token;
+        }
+
+        constexpr void forceDataSize(u32 byteCount) {
+            mHardcodedDataSize = byteCount;
         }
 
         constexpr void setSendPid() {
@@ -194,6 +204,11 @@ namespace hk::sf {
             mServerPointerSize -= size;
         }
 
+        template <typename T>
+        void addInPointer(Span<const T> span, hipc::BufferMode mode = hipc::BufferMode::Normal) {
+            addInPointer(span.data(), span.size_bytes(), mode);
+        }
+
         void addOutFixedSizePointer(void* data, u16 size) {
             mHipcReceiveStatics.add(hipc::ReceiveStatic(
                 u64(data),
@@ -201,12 +216,22 @@ namespace hk::sf {
             mServerPointerSize -= size;
         }
 
+        template <typename T>
+        void addOutFixedSizePointer(Span<const T> span) {
+            addOutFixedSizePointer(span.data(), span.size_bytes());
+        }
+
         void addOutPointer(void* data, u64 size, hipc::BufferMode mode = hipc::BufferMode::Normal) {
             addOutFixedSizePointer(data, size);
             mHipcOutPointerSizes.add(size);
         }
 
-        constexpr void addInAutoselect(const void* data, u64 size, hipc::BufferMode mode = hipc::BufferMode::Normal) {
+        template <typename T>
+        void addOutPointer(Span<T> span, hipc::BufferMode mode = hipc::BufferMode::Normal) {
+            addOutPointer(span.data(), span.size_bytes(), mode);
+        }
+
+        void addInAutoselect(const void* data, u64 size, hipc::BufferMode mode = hipc::BufferMode::Normal) {
             if (mServerPointerSize > 0 && size <= mServerPointerSize) {
                 addInPointer(data, size);
                 mHipcSendBuffers.add(hipc::Buffer(mode, u64(nullptr), 0));
@@ -214,6 +239,11 @@ namespace hk::sf {
                 addInPointer(nullptr, 0);
                 mHipcSendBuffers.add(hipc::Buffer(mode, u64(data), size));
             }
+        }
+
+        template <typename T>
+        void addInAutoselect(Span<const T> span, hipc::BufferMode mode = hipc::BufferMode::Normal) {
+            addInAutoselect(span.data(), span.size_bytes(), mode);
         }
 
         void addOutAutoselect(void* data, u64 size, hipc::BufferMode mode = hipc::BufferMode::Normal) {
@@ -232,11 +262,21 @@ namespace hk::sf {
             }
         }
 
+        template <typename T>
+        void addOutAutoselect(Span<T> span, hipc::BufferMode mode = hipc::BufferMode::Normal) {
+            addOutAutoselect(span.data(), span.size_bytes(), mode);
+        }
+
         void addInMapAlias(const void* data, u64 size, hipc::BufferMode mode = hipc::BufferMode::Normal) {
             mHipcSendBuffers.add(hipc::Buffer(
                 mode,
                 u64(data),
                 size));
+        }
+
+        template <typename T>
+        void addInMapAlias(Span<const T> span, hipc::BufferMode mode = hipc::BufferMode::Normal) {
+            addInMapAlias(span.data(), span.size_bytes(), mode);
         }
 
         void addOutMapAlias(void* data, u64 size, hipc::BufferMode mode = hipc::BufferMode::Normal) {
@@ -246,11 +286,21 @@ namespace hk::sf {
                 size));
         }
 
+        template <typename T>
+        void addOutMapAlias(Span<T> span, hipc::BufferMode mode = hipc::BufferMode::Normal) {
+            addOutMapAlias(span.data(), span.size_bytes(), mode);
+        }
+
         void addInOutMapAlias(void* data, u64 size, hipc::BufferMode mode = hipc::BufferMode::Normal) {
             mHipcExchangeBuffers.add(hipc::Buffer(
                 mode,
                 u64(data),
                 size));
+        }
+
+        template <typename T>
+        void addInOutMapAlias(Span<T> span, hipc::BufferMode mode = hipc::BufferMode::Normal) {
+            addInOutMapAlias(span.data(), span.size_bytes(), mode);
         }
 
     private:
@@ -263,13 +313,11 @@ namespace hk::sf {
             struct Sizes {
                 u16 hipcDataSize;
                 u16 cmifDataSize;
-            };
-
-            Sizes sizes = [this, service]() {
+            } sizes = [this, service]() {
                 u16 hipcDataSize = 16;
                 u16 cmifDataSize = sizeof(cmif::InHeader) + mData.size_bytes();
 
-                if (!service->mOwnedHandle) {
+                if (service->isDomain()) {
                     hipcDataSize += sizeof(cmif::DomainInHeader);
                     hipcDataSize += sizeof(u32) * mObjects.size();
                 }
@@ -292,6 +340,7 @@ namespace hk::sf {
                 .recvBufferCount = u8(mHipcReceiveBuffers.size()),
                 .exchBufferCount = u8(mHipcExchangeBuffers.size()),
                 .dataWords = u16(alignUp(sizes.hipcDataSize, 4) / 4),
+                .recv_static_mode = 2u + u8(mHipcReceiveStatics.size()),
                 .hasSpecialHeader = hasSpecialHeader,
             });
 
@@ -328,7 +377,7 @@ namespace hk::sf {
                 .magic = cmif::cInHeaderMagic,
                 .version = 0,
                 .command = mCommandId,
-                .token = mToken,
+                .token = service->mObject ? 0 : mToken,
             });
 
             writer.writeIterator<u8>(mData);
@@ -342,7 +391,7 @@ namespace hk::sf {
 
 #if !defined(HK_RELEASE)
             if (mPrintRequest) {
-                u8 buf[256] = {};
+                u8 buf[256] = { };
                 memcpy(buf, svc::getTLS()->ipcMessageBuffer, cTlsBufferSize);
                 diag::logLine("");
                 for (int i = 0; i < writer.tell(); i += 16)
@@ -355,19 +404,19 @@ namespace hk::sf {
             }
 
             if (mAbortAfterRequest)
-                HK_ABORT("Aborted after response (debug)", 0);
+                HK_ABORT("Aborted after response (debug)");
 #endif
         }
     };
 
     struct Response {
         Result result;
-        util::FixedVec<u32, 8> objects;
-        util::FixedVec<Handle, 8> hipcCopyHandles;
-        util::FixedVec<Handle, 8> hipcMoveHandles;
-        util::FixedVec<hipc::Static, 8> hipcSendStatics;
+        FixedVec<u32, 8> objects;
+        FixedVec<Handle, 8> hipcCopyHandles;
+        FixedVec<Handle, 8> hipcMoveHandles;
+        FixedVec<hipc::Static, 8> hipcSendStatics;
         std::optional<u64> pid;
-        std::span<u8> data;
+        Span<u8> data;
 
         Service nextSubservice(Service* service) {
             if (service->isDomain())
@@ -384,70 +433,79 @@ namespace hk::sf {
 
     private:
         friend class Service;
-        static Response readFromTls(Service* service, bool printResponse) {
+        static Response readFromTls(Service* service, u32 hardcodedDataBytes) {
             util::Stream reader(svc::getTLS()->ipcMessageBuffer, cTlsBufferSize);
 
-            auto header = reader.read<hipc::Header>();
+            auto header = HK_UNWRAP(reader.read<hipc::Header>());
 
             Response response;
             if (header.hasSpecialHeader) {
-                auto specialHeader = reader.read<hipc::SpecialHeader>();
+                auto specialHeader = HK_UNWRAP(reader.read<hipc::SpecialHeader>());
 
                 if (specialHeader.sendPid)
-                    response.pid = reader.read<u64>();
+                    response.pid = HK_UNWRAP(reader.read<u64>());
 
                 for (u8 i = 0; i < specialHeader.copyHandleCount; i++)
-                    response.hipcCopyHandles.add(reader.read<Handle>());
+                    response.hipcCopyHandles.add(HK_UNWRAP(reader.read<Handle>()));
                 for (u8 i = 0; i < specialHeader.moveHandleCount; i++)
-                    response.hipcMoveHandles.add(reader.read<Handle>());
+                    response.hipcMoveHandles.add(HK_UNWRAP(reader.read<Handle>()));
             }
 
             for (u8 i = 0; i < header.sendStaticCount; i++)
-                response.hipcSendStatics.add(reader.read<hipc::Static>());
+                response.hipcSendStatics.add(HK_UNWRAP(reader.read<hipc::Static>()));
             reader.seek(alignUp(reader.tell(), 16));
 
             size dataWordsLeft = header.dataWords - 4;
 
+            u32 objectCount = 0;
             if (service->isDomain()) {
-                auto domainOut = reader.read<cmif::DomainOutHeader>();
-                for (u8 i = 0; i < domainOut.objectCount; i++)
-                    response.objects.add(reader.read<u32>());
-                dataWordsLeft -= sizeof(cmif::DomainOutHeader) / 4 + response.objects.size();
+                auto domainOut = HK_UNWRAP(reader.read<cmif::DomainOutHeader>());
+                dataWordsLeft -= sizeof(cmif::DomainOutHeader) / 4;
+                dataWordsLeft -= domainOut.objectCount;
+                objectCount = domainOut.objectCount;
             }
 
-            auto outHeader = reader.read<cmif::OutHeader>();
+            auto outHeader = HK_UNWRAP(reader.read<cmif::OutHeader>());
             dataWordsLeft -= sizeof(cmif::OutHeader) / 4;
             response.result = outHeader.result;
-            response.data = std::span(svc::getTLS()->ipcMessageBuffer + reader.tell(), dataWordsLeft * 4);
+            response.data = Span(svc::getTLS()->ipcMessageBuffer + reader.tell(), hardcodedDataBytes ?: dataWordsLeft * 4);
+            reader.seek(reader.tell() + response.data.size_bytes());
+            for (u8 i = 0; i < objectCount; i++)
+                response.objects.add(HK_UNWRAP(reader.read<u32>()));
 
             // todo: recv statics
-
-#if !defined(HK_RELEASE)
-            if (printResponse) {
-                u8 buf[256] = {};
-                memcpy(buf, svc::getTLS()->ipcMessageBuffer, cTlsBufferSize);
-                diag::logLine("");
-                for (int i = 0; i < (reader.tell() + dataWordsLeft * 4); i += 16)
-                    diag::logLine("%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
-                        buf[i + 0], buf[i + 1], buf[i + 2], buf[i + 3],
-                        buf[i + 4], buf[i + 5], buf[i + 6], buf[i + 7],
-                        buf[i + 8], buf[i + 9], buf[i + 10], buf[i + 11],
-                        buf[i + 12], buf[i + 13], buf[i + 14], buf[i + 15]);
-                memcpy(svc::getTLS()->ipcMessageBuffer, buf, cTlsBufferSize);
-            }
-#endif
 
             return response;
         }
     };
+
+    inline void printResponse(bool printResponse, u32 wordCount) {
+#if !defined(HK_RELEASE)
+        if (printResponse) {
+            util::Stream reader(svc::getTLS()->ipcMessageBuffer, cTlsBufferSize);
+            u8 buf[256] = { };
+            memcpy(buf, svc::getTLS()->ipcMessageBuffer, cTlsBufferSize);
+            diag::logLine("");
+            for (int i = 0; i < wordCount * 4; i += 16)
+                diag::logLine("%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
+                    buf[i + 0], buf[i + 1], buf[i + 2], buf[i + 3],
+                    buf[i + 4], buf[i + 5], buf[i + 6], buf[i + 7],
+                    buf[i + 8], buf[i + 9], buf[i + 10], buf[i + 11],
+                    buf[i + 12], buf[i + 13], buf[i + 14], buf[i + 15]);
+            memcpy(svc::getTLS()->ipcMessageBuffer, buf, cTlsBufferSize);
+        }
+#endif
+    }
 
     template <typename ResponseExtractor>
     inline ValueOrResult<typename util::FunctionTraits<ResponseExtractor>::ReturnType> Service::invoke(cmif::MessageTag tag, Request&& request, ResponseExtractor extractor) {
         using Return = typename util::FunctionTraits<ResponseExtractor>::ReturnType;
 
         request.writeToTls(this, tag);
-        HK_TRY(svc::SendSyncRequest(mSession));
-        auto response = Response::readFromTls(this, request.mPrintResponse);
+        Result result = svc::SendSyncRequest(mSession);
+        printResponse(request.mPrintResponse, 32);
+        HK_TRY(result);
+        auto response = Response::readFromTls(this, request.mHardcodedDataSize);
         HK_TRY(response.result);
 
         if constexpr (std::is_same_v<Return, void>)
@@ -458,8 +516,10 @@ namespace hk::sf {
 
     inline Result Service::invoke(cmif::MessageTag tag, Request&& request) {
         request.writeToTls(this, tag);
-        HK_TRY(svc::SendSyncRequest(mSession));
-        auto response = Response::readFromTls(this, request.mPrintResponse);
+        Result result = svc::SendSyncRequest(mSession);
+        printResponse(request.mPrintResponse, 32);
+        HK_TRY(result);
+        auto response = Response::readFromTls(this, request.mHardcodedDataSize);
         return response.result;
     }
 

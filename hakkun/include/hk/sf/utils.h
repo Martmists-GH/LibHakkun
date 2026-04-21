@@ -1,11 +1,11 @@
 #pragma once
 
+#include "hk/container/Array.h"
 #include "hk/diag/diag.h"
 #include "hk/sf/sf.h"
 #include "hk/types.h"
 #include "hk/util/Math.h"
 #include "hk/util/TypeName.h"
-#include <array>
 #include <type_traits>
 
 namespace hk::sf {
@@ -28,8 +28,8 @@ namespace hk::sf {
     static_assert(calcParamsSize<u8, u64, u8>() == 0x18);
 
     template <typename... Args>
-    std::array<u8, calcParamsSize<Args...>()> packInput(const Args&... args) {
-        std::array<u8, calcParamsSize<Args...>()> array = {};
+    Array<u8, calcParamsSize<Args...>()> packInput(const Args&... args) {
+        Array<u8, calcParamsSize<Args...>()> array = { };
         ptr offset = 0;
         ([&] {
             offset = alignUp(offset, alignof(Args));
@@ -59,15 +59,19 @@ namespace hk::sf {
         return [](sf::Response& response) -> Handle { return response.nextCopyHandle(); };
     }
 
-    template <typename T = void, typename... Args>
+    template <typename T = void, bool enableDebug = false, typename... Args>
     ValueOrResult<T> invokeSimple(sf::Service* service, s32 id, const Args&... args) {
         auto input = packInput(args...);
+        auto request = sf::Request(service, id, &input);
+        if (enableDebug) {
+            request.enableDebug();
+        }
         if constexpr (std::is_same_v<T, sf::Service>) {
-            return service->invokeRequest(sf::Request(service, id, &input), subserviceExtractor(service));
+            return service->invokeRequest(move(request), subserviceExtractor(service));
         } else if constexpr (std::is_same_v<T, Handle>) {
-            return service->invokeRequest(sf::Request(service, id, &input), handleExtractor());
+            return service->invokeRequest(move(request), handleExtractor());
         } else {
-            return service->invokeRequest(sf::Request(service, id, &input), inlineDataExtractor<T>());
+            return service->invokeRequest(move(request), inlineDataExtractor<T>());
         };
     }
 

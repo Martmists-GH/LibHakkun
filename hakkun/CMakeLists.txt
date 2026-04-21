@@ -1,9 +1,10 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.5)
 
 include(../../config/config.cmake)
 include(../cmake/apply_config.cmake)
 
-include_directories(include)
+add_subdirectory(core)
+
 set(SOURCES
     src/hk/hook/MapUtil.cpp
     src/hk/hook/Trampoline.cpp
@@ -21,12 +22,15 @@ set(SOURCES
     src/hk/sail/init.cpp
 
     src/hk/services/am.cpp
+    src/hk/services/apm.cpp
+    src/hk/services/fsp.cpp
     src/hk/services/socket.cpp
     src/hk/services/sm.cpp
     src/hk/services/pm.cpp
     src/hk/services/nv.cpp
     src/hk/services/vi.cpp
     src/hk/services/lm.cpp
+    src/hk/services/ldr.cpp
 
     src/hk/sf/sf.cpp
 
@@ -47,12 +51,16 @@ endif()
 
 add_library(LibHakkun ${SOURCES})
 add_library(LibHakkunForModule OBJECT
-    src/hk/diag/diag.cpp
     src/hk/diag/ipclogger.cpp
-    src/hk/diag/ResultName.cpp
     
     src/hk/init/module.cpp
 )
+
+target_include_directories(LibHakkunCore PUBLIC include)
+target_include_directories(LibHakkun PUBLIC include)
+target_include_directories(LibHakkunForModule PUBLIC include)
+target_link_libraries(LibHakkun PUBLIC LibHakkunCore)
+target_link_libraries(LibHakkunForModule PUBLIC LibHakkunCore)
 
 apply_config(LibHakkun)
 apply_config(LibHakkunForModule)

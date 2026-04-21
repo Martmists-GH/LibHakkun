@@ -1,10 +1,9 @@
 #pragma once
 
+#include "hk/container/Span.h"
+#include "hk/container/StringView.h"
 #include "hk/types.h"
 #include "hk/util/Stream.h"
-#include <array>
-#include <span>
-#include <string_view>
 
 namespace hk::vi::parcel {
 
@@ -14,17 +13,17 @@ namespace hk::vi::parcel {
         u32 objectsOffset = sizeof(ParcelHeader);
         u32 objectsSize = 0;
 
-        std::span<const u8> payload() const {
-            return std::span(cast<const u8*>(this) + payloadOffset, payloadSize);
+        Span<const u8> payload() const {
+            return Span(cast<const u8*>(this) + payloadOffset, payloadSize);
         }
 
-        std::span<const u8> objects() const {
-            return std::span(cast<const u8*>(this) + objectsOffset, objectsSize);
+        Span<const u8> objects() const {
+            return Span(cast<const u8*>(this) + objectsOffset, objectsSize);
         }
     };
 
     struct OutParcel {
-        std::array<u8, 0x400> data;
+        Array<u8, 0x400> data;
 
         util::Stream<u8> reader() {
             return util::Stream<u8>(data.data(), data.size());
@@ -32,8 +31,8 @@ namespace hk::vi::parcel {
     };
 
     inline void writeString(util::Stream<u8>& stream, const char* text) {
-        std::string_view view(text);
-        stream.write(u32(view.length()));
+        StringView view(text);
+        stream.write(u32(view.size()));
         for (char c : view)
             stream.write(u16(c));
         stream.align(4);
@@ -44,7 +43,7 @@ namespace hk::vi::parcel {
         writeString(stream, text);
     }
 
-    inline void writeFlattenedObject(util::Stream<u8>& stream, std::span<const u8> data) {
+    inline void writeFlattenedObject(util::Stream<u8>& stream, Span<const u8> data) {
         stream.write(u32(data.size()));
         stream.write(u32(0));
         stream.writeIterator<const u8>(data);
@@ -53,7 +52,7 @@ namespace hk::vi::parcel {
     template <size size>
     class InParcel {
         ParcelHeader header;
-        std::array<u8, size> data;
+        Array<u8, size> data;
 
     public:
         template <typename P, typename O>

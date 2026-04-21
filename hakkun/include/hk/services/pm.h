@@ -1,6 +1,7 @@
 #pragma once
 
 #include "hk/ValueOrResult.h"
+#include "hk/services/ncm/programLocation.h"
 #include "hk/services/sm.h"
 #include "hk/sf/sf.h"
 #include "hk/sf/utils.h"
@@ -19,7 +20,7 @@ namespace hk::pm {
             return instance();
         }
 
-        ValueOrResult<size> getJitDebugProcessIdList(std::span<u64> debugProcesses) {
+        ValueOrResult<size> getJitDebugProcessIdList(Span<u64> debugProcesses) {
             auto request = sf::Request(this, 1);
             request.addOutMapAlias(debugProcesses.data(), debugProcesses.size_bytes());
             HK_TRY(invokeRequest(move(request)));
@@ -52,6 +53,42 @@ namespace hk::pm {
 
         ValueOrResult<u64> getProgramId(u64 pid) {
             return sf::invokeSimple<u64>(this, 7, pid);
+        }
+    };
+
+    enum LaunchFlags {
+        LaunchFlags_None = 0,
+        LaunchFlags_SignalOnExit = bit(0),
+        LaunchFlags_SignalOnStart = bit(1),
+        LaunchFlags_SignalOnException = bit(2),
+        LaunchFlags_SignalOnDebugEvent = bit(3),
+        LaunchFlags_StartSuspended = bit(4),
+        LaunchFlags_DisableAslr = bit(5)
+    };
+
+    class ProcessManagerForShell : public sf::Service {
+        HK_SINGLETON(ProcessManagerForShell);
+
+    public:
+        ProcessManagerForShell(sf::Service&& service)
+            : sf::Service(forward<sf::Service>(service)) { }
+
+        static ValueOrResult<ProcessManagerForShell*> initialize() {
+            sf::Service service = HK_TRY(sm::ServiceManager::instance()->getServiceHandle<"pm:shell">());
+            createInstance(move(service));
+            return instance();
+        }
+
+        Result terminateProcess(u64 processId) {
+            return sf::invokeSimple(this, 1, processId);
+        }
+
+        Result terminateProgram(u64 programId) {
+            return sf::invokeSimple(this, 2, programId);
+        }
+
+        ValueOrResult<u64> launchProgram(LaunchFlags launchFlags, ncm::ProgramLocation location) {
+            return sf::invokeSimple<u64>(this, 0, launchFlags, location);
         }
     };
 

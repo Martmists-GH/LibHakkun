@@ -4,6 +4,7 @@
 #include "hk/types.h"
 #include "hk/util/Tuple.h"
 
+#include "hk/container/Span.h"
 #include "hk/svc/cpu.h"
 
 namespace hk::svc {
@@ -31,6 +32,7 @@ namespace hk::svc {
     Result ConnectToNamedPort(Handle* outHandle, const char* name);
     Result SendSyncRequestLight(Handle sessionHandle, u8 data[28]);
     Result SendSyncRequest(Handle sessionHandle);
+    Result SendSyncRequestWithUserBuffer(ptr buffer, size bufferSize, Handle sessionHandle);
     hk_noreturn Result Break(BreakReason reason, void* arg, size argSize);
     Result OutputDebugString(const char* str, size_t len);
     hk_noreturn void ReturnFromException(Result result);
@@ -91,6 +93,10 @@ namespace hk::svc {
         HK_TRY(ConnectToNamedPort(&outHandle, name));
 
         return outHandle;
+    }
+
+    inline hk_alwaysinline Result SendSyncRequestWithUserBuffer(Span<u8> userBuffer, Handle sessionHandle) {
+        return SendSyncRequestWithUserBuffer(ptr(userBuffer.data()), userBuffer.size_bytes(), sessionHandle);
     }
 
     inline hk_alwaysinline ValueOrResult<s32> WaitSynchronization(const Handle* handles, s32 numHandles, s64 timeout) {
@@ -179,12 +185,10 @@ namespace hk::svc {
 
     hk_noreturn Result BreakWithMessage(BreakReason reason, void* arg, size argSize, void* headerSym, void* msgSym);
 
-    inline hk_alwaysinline Result getProcessHandleMesosphere(Handle* out) {
+    inline hk_alwaysinline ValueOrResult<Handle> getProcessHandleMesosphere() {
         u64 value = 0;
-        Result rc = GetInfo(&value, InfoType_MesosphereCurrentProcess, 0, 0);
-        if (rc.succeeded())
-            *out = Handle(value);
-        return rc;
+        HK_TRY(GetInfo(&value, InfoType_MesosphereCurrentProcess, 0, 0));
+        return Handle(value);
     }
 
     inline hk_alwaysinline void clearCache(ptr addr, ptrdiff size) {
@@ -193,11 +197,7 @@ namespace hk::svc {
 #ifdef __aarch64__
         __builtin___clear_cache((char*)addr, (char*)addr + size);
 #else // ILP32 userland cannot flush by itself
-        Handle process;
-        Result rc = getProcessHandleMesosphere(&process);
-#ifndef HK_RELEASE
-        HK_ABORT_UNLESS_R(rc);
-#endif
+        Handle process = HK_UNWRAP(getProcessHandleMesosphere());
         FlushProcessDataCache(process, addr, size);
         InvalidateProcessDataCache(process, addr, size);
 #endif

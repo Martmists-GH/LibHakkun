@@ -2,8 +2,9 @@
 
 #include "hk/Result.h"
 #include "hk/ValueOrResult.h"
+#include "hk/container/StringView.h"
 #include "hk/services/nv/ioctl.h"
-#include "hk/services/nv/result.h"
+#include "hk/services/nv/results.h"
 #include "hk/services/sm.h"
 #include "hk/sf/sf.h"
 #include "hk/sf/utils.h"
@@ -12,7 +13,6 @@
 #include "hk/types.h"
 #include "hk/util/Singleton.h"
 #include <optional>
-#include <string_view>
 
 namespace hk::nvdrv {
 
@@ -54,7 +54,7 @@ namespace hk::nvdrv {
             auto request = sf::Request(instance(), 3, &transferMemorySize);
             request.addCopyHandle(svc::CurrentProcess);
             request.addCopyHandle(transferMemoryHandle);
-            HK_TRY(instance()->invokeRequest(move(request), sf::inlineDataExtractor<u32>()).mapToResult(convertErrorToResult));
+            HK_TRY(instance()->invokeRequest(move(request), sf::inlineDataExtractor<u32>()).mapToResult(ResultMapNvidia::toResult));
 
             if (appletResourceUserId.has_value())
                 HK_TRY(instance()->setAppletResourceUserId(*appletResourceUserId));
@@ -66,23 +66,23 @@ namespace hk::nvdrv {
             auto input = sf::packInput(u64(0), appletResourceUserId);
             auto request = sf::Request(this, 8, &input);
             return invokeRequest(move(request), sf::inlineDataExtractor<u32>())
-                .mapToResult(convertErrorToResult);
+                .mapToResult(ResultMapNvidia::toResult);
         }
 
-        ValueOrResult<u32> open(std::string_view view) {
+        ValueOrResult<u32> open(StringView view) {
             auto request = sf::Request(this, 0);
             request.addInAutoselect(view.data(), view.size());
             return invokeRequest(move(request), sf::inlineDataExtractor<u32>())
-                .mapToResult(convertErrorToResult);
+                .mapToResult(ResultMapNvidia::toResult);
         }
 
         Result close(u32 fd) {
             return sf::invokeSimple<u32>(this, 2, &fd)
-                .mapToResult(convertErrorToResult);
+                .mapToResult(ResultMapNvidia::toResult);
         }
 
         template <typename A, typename I = u8>
-        Result ioctl(u32 fd, Ioctl ioCode, std::span<A> argument, std::optional<std::span<I>> secondInput = std::nullopt) {
+        Result ioctl(u32 fd, Ioctl ioCode, Span<A> argument, std::optional<Span<I>> secondInput = std::nullopt) {
             static_assert(ioCode.encoding.argumentSize == sizeof(A));
 
             auto input = sf::packInput(fd, ioCode);
@@ -103,16 +103,16 @@ namespace hk::nvdrv {
                 request.addOutAutoselect(0, 0);
 
             return invokeRequest(move(request), sf::inlineDataExtractor<u32>())
-                .mapToResult(convertErrorToResult);
+                .mapToResult(ResultMapNvidia::toResult);
         }
 
         ValueOrResult<Handle> queryEvent(u32 fd, u32 eventId) {
             auto input = sf::packInput(fd, eventId);
             return invokeRequest(sf::Request(this, 4, &input), [](sf::Response& response) -> ValueOrResult<Handle> {
-                HK_TRY(convertErrorToResult(sf::inlineDataExtractor<u32>()(response)));
+                HK_TRY(ResultMapNvidia::toResult(sf::inlineDataExtractor<u32>()(response)));
                 return response.nextCopyHandle();
             });
         }
     };
 
-}
+} // namespace hk::nvdrv
