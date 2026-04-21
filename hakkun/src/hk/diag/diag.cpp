@@ -46,6 +46,7 @@ namespace hk::diag {
 File: %s:%d
 )";
 
+    __attribute__((weak))
     hk_noreturn void abortImpl(svc::BreakReason reason, Result result, const char* file, int line, const char* msgFmt, ...) {
         va_list arg;
         va_start(arg, msgFmt);
@@ -53,6 +54,7 @@ File: %s:%d
         va_end(arg);
     }
 
+    __attribute__((weak))
     hk_noreturn void abortImpl(svc::BreakReason reason, Result result, const char* file, int line, const char* msgFmt, std::va_list arg) {
 #if !defined(HK_RELEASE) or defined(HK_RELEASE_DEBINFO)
         char userMsgBuf[0x80];
@@ -114,6 +116,7 @@ File: %s:%d
         hkLogSink(buf, len + 1);
     }
 
+    __attribute__((weak))
     void logLine(const char* fmt, ...) {
         std::va_list args;
         va_start(args, fmt);

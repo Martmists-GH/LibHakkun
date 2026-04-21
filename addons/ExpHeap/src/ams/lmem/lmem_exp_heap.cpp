@@ -76,16 +76,6 @@ namespace ams::lmem {
         return impl::SetExpHeapAllocationMode(handle, new_mode);
     }
 
-    bool GetExpHeapUseMarginsOfAlignment(HeapHandle handle) {
-        impl::ScopedHeapLock lk(handle);
-        return impl::GetExpHeapUseMarginsOfAlignment(handle);
-    }
-
-    bool SetExpHeapUseMarginsOfAlignment(HeapHandle handle, bool use_margins) {
-        impl::ScopedHeapLock lk(handle);
-        return impl::SetExpHeapUseMarginsOfAlignment(handle, use_margins);
-    }
-
     u16 GetExpHeapGroupId(HeapHandle handle) {
         impl::ScopedHeapLock lk(handle);
         return impl::GetExpHeapGroupId(handle);

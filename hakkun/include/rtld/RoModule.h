@@ -22,6 +22,7 @@ namespace nn::ro::detail {
         const Elf_Sym* GetSymbolByNameGnu(const char* name) const;
         const Elf_Sym* GetSymbolByHashesGnu(uint32_t djb2Hash, uint32_t murmurHash) const;
 
+        __attribute__((visibility("hidden")))
         static ptr LookupGlobalAuto(const char* name);
 
         hk::ValueOrResult<ptr> ResolveSymbol(const Elf_Sym* symbol) const;
@@ -113,6 +114,7 @@ namespace nn::ro::detail {
         const Elf_Sym* GetSymbolByHashes(uint64_t bucketHash, uint32_t djb2Hash, uint32_t murmurHash) const;
 
         using LookupGlobalManualFunctionPointer = Elf_Addr (*)(const char*);
+        __attribute__((visibility("hidden")))
         static LookupGlobalManualFunctionPointer g_LookupGlobalManualFunctionPointer;
     };
 

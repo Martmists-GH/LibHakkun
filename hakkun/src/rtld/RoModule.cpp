@@ -93,13 +93,13 @@ namespace nn::ro::detail {
 
             return ptr(m_Base + symbol->st_value);
         } else {
-            ptr addr = LookupGlobalAuto(name);
-
-            if (addr == 0 && g_LookupGlobalManualFunctionPointer)
-                addr = g_LookupGlobalManualFunctionPointer(name);
-
-            if (addr != 0)
-                return addr;
+            // ptr addr = LookupGlobalAuto(name);
+            //
+            // if (addr == 0 && g_LookupGlobalManualFunctionPointer)
+            //     addr = g_LookupGlobalManualFunctionPointer(name);
+            //
+            // if (addr != 0)
+            //     return addr;
         }
 
         return hk::ro::ResultSymbolUnresolved();

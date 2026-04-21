@@ -34,9 +34,6 @@ namespace ams::lmem::impl {
     AllocationMode GetExpHeapAllocationMode(HeapHandle handle);
     AllocationMode SetExpHeapAllocationMode(HeapHandle handle, AllocationMode new_mode);
 
-    bool GetExpHeapUseMarginsOfAlignment(HeapHandle handle);
-    bool SetExpHeapUseMarginsOfAlignment(HeapHandle handle, bool use_margins);
-
     u16 GetExpHeapGroupId(HeapHandle handle);
     u16 SetExpHeapGroupId(HeapHandle handle, u16 group_id);
 

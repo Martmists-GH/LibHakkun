@@ -221,6 +221,11 @@ SVC_BEGIN _ZN2hk3svc18DebugActiveProcessEPNS_6HandleEm
 	ret
 SVC_END
 
+SVC_BEGIN _ZN2hk3svc17BreakDebugProcessENS_6HandleE
+    svc 0x61
+    ret
+SVC_END
+
 SVC_BEGIN _ZN2hk3svc13GetDebugEventEPNS0_14DebugEventInfoENS_6HandleE
 	svc 0x63
 	ret
@@ -247,7 +252,7 @@ SVC_BEGIN _ZN2hk3svc23QueryDebugProcessMemoryEPNS0_10MemoryInfoEPjNS_6HandleEm
 	ret
 SVC_END
 
-SVC_BEGIN _ZN2hk3svc13GetSystemInfoEPvNS0_14SystemInfoTypeEjNS0_24PhysicalMemorySystemInfoE
+SVC_BEGIN _ZN2hk3svc13GetSystemInfoEPmNS0_14SystemInfoTypeENS_6HandleENS0_24PhysicalMemorySystemInfoE
 	str x0, [sp, #-16]!
 	svc 0x6F
 	ldr x2, [sp], #16
