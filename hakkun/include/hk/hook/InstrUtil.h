@@ -16,6 +16,8 @@ namespace hk::hook {
 #ifdef __aarch64__
     using Instr = u32;
 
+    constexpr Instr cNop = 0xd503201f;
+
     namespace detail {
 
         enum UnconditionalBranchOp {
@@ -88,12 +90,13 @@ namespace hk::hook {
             u32 offset = sh ? imm12 << 12 : imm12;
             *out = page + offset;
         } else
-            return ResultMismatchedInstruction();
+            return MAKE_RESULT(ResultMismatchedInstruction());
         return ResultSuccess();
     }
-
 #elif __arm__
     using Instr = u32;
+
+    constexpr Instr cNop = 0xe320f000;
 
     namespace detail {
 
@@ -147,11 +150,11 @@ namespace hk::hook {
     template <util::TemplateString Symbol, typename Func>                                            \
     hk_alwaysinline Result write##NAME##AtSym(Func* branchToFunc) {                                  \
         ptr addr;                                                                                    \
-        if constexpr (sail::sUsePrecalcHashes) {                                                     \
+        if constexpr (cHasDebInfo)                                                                   \
+            addr = sail::lookupSymbolFromDb<false>(Symbol.value);                                    \
+        else {                                                                                       \
             constexpr u32 symMurmur = util::hashMurmur(Symbol.value);                                \
             addr = sail::lookupSymbolFromDb<true>(&symMurmur);                                       \
-        } else {                                                                                     \
-            addr = sail::lookupSymbolFromDb<false>(Symbol.value);                                    \
         }                                                                                            \
                                                                                                      \
         return write##NAME##AtPtr(addr, branchToFunc);                                               \
@@ -167,5 +170,8 @@ namespace hk::hook {
     constexpr Instr makeB(ptr pcAddr, ptr branchToAddr) { return detail::makeUnconditionalBranch(detail::UnconditionalBranchOp::Branch, pcAddr, branchToAddr); }
     constexpr Instr makeBL(ptr pcAddr, ptr branchToAddr) { return detail::makeUnconditionalBranch(detail::UnconditionalBranchOp::BranchLink, pcAddr, branchToAddr); }
 #undef _HK_HOOK_DETAIL_WRITEFUNC
+
+    template <size NumValues = 1>
+    using WildcardInstr = util::WildcardBits<Instr, NumValues>;
 
 } // namespace hk::hook

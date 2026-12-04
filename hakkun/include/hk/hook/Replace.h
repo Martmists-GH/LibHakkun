@@ -1,108 +1,78 @@
 #pragma once
 
-#include "hk/Result.h"
-#include "hk/hook/InstrUtil.h"
-#include "hk/hook/results.h"
-#include "hk/prim/traits/Function.h"
-#include "hk/ro/RoUtil.h"
-#include "hk/util/Context.h"
-#include <type_traits>
+#include "hk/container/VecSpan.h"
+#include "hk/hook/Hook.h"
+#include "hk/hook/a64/Assembler.h"
 
 namespace hk::hook {
 
-    /**
-     * @brief Hook to replace function in a module
-     *
-     * @tparam Func
-     */
     template <typename Func>
-    class ReplaceHook {
+    class Replace : public HookNInstr<detail::cHookMaxOverwriteSize>, public HookOperations<Replace<Func>> {
     protected:
         const Func mFunc = nullptr;
-        const ro::RoModule* mModule = nullptr;
-        ptr mOffset = 0;
-        u32 mOrigInstr = 0;
 
-        ptr getAt() const { return mModule->range().start() + mOffset; }
+        const static size N = detail::cHookMaxOverwriteSize;
 
     public:
-        ReplaceHook(Func func)
+        Replace(Func func)
             : mFunc(func) { }
 
-        template <typename L>
-        ReplaceHook(L func)
-            : mFunc((typename util::FunctionTraits<L>::FuncPtrType)func) { }
+        template <LambdaNoCaptureType L>
+        Replace(L func)
+            : mFunc(hk::util::FunctionTraits<L>::fromLambda(forward<L>(func))) { }
 
-        bool isInstalled() const { return mOrigInstr != 0; }
-
-        virtual Result installAtOffset(const ro::RoModule* module, ptr offset) {
+        Result installAtOffset(const ro::RoModule* module, ptr offset) {
+            const ptr at = module->range().start() + offset;
             HK_UNLESS(!isInstalled(), ResultAlreadyInstalled());
 
-            mModule = module;
-            mOffset = offset;
+            Instr instrs[N] { 0 };
 
-            mOrigInstr = *cast<u32*>(getAt());
-            Result rc = writeBranch(mModule, mOffset, mFunc);
-            if (rc.failed()) {
-                mModule = nullptr;
-                mOffset = 0;
-                mOrigInstr = 0;
-                return rc;
-            }
+            const ptr to = ptr(mFunc);
 
-            return ResultSuccess();
-        }
+#if __aarch64__
+            hk::VecSpan outInstrs(instrs, N);
+            a64::PseudoInstructionEmitter<false> emitter(outInstrs, at);
 
-        template <typename T>
-        Result installAtPtr(T* addr) {
-            auto* module = ro::getModuleContaining(ptr(addr));
-            HK_UNLESS(module != nullptr, ResultOutOfBounds());
+            emitter.emitB(to);
+            const size numInstrs = outInstrs.size();
+            const Span<const Instr> orig = { cast<const Instr*>(at), numInstrs };
 
-            return installAtOffset(module, ptr(addr) - module->range().start());
-        }
-
-        template <typename T, typename R, typename... Args>
-        Result installAtPtr(R (T::*addr)(Args...)) {
-            return installAtPtr(pun<void*>(addr));
-        }
-
-        template <util::TemplateString Symbol>
-        hk_alwaysinline Result installAtSym() {
-            ptr addr = util::lookupSymbol<Symbol>();
-
-            return installAtPtr(cast<void*>(addr));
-        }
-
-        virtual Result uninstall() {
-            HK_UNLESS(isInstalled(), ResultNotInstalled());
-
-            HK_TRY(mModule->writeRo(mOffset, mOrigInstr));
-            mModule = nullptr;
-            mOffset = 0;
-            mOrigInstr = 0;
-
-            return ResultSuccess();
-        }
-
-        Result installAtMainOffset(ptr offset) {
-            return installAtOffset(ro::getMainModule(), offset);
+            return HookNInstr::installAtOffset(module, offset, outInstrs);
+#else
+#if HK_HOOK_TRAMPOLINE_LEVEL == 0
+            instrs[0] = makeB(at, to);
+            return HookNInstr::installAtOffset(module, offset, { instrs, 1 });
+#else
+            instrs[0] = Instr(0xe51ff004); // ldr pc,[pc,#-0x4]
+            instrs[1] = Instr(to);
+            return HookNInstr::installAtOffset(module, offset, { instrs, 2 });
+#endif
+#endif
         }
     };
 
-    /*template <typename Return, typename... Args>
-    ReplaceHook<Return (*)(Args...)> replace(Return (*func)(Args...)) {
-        return { func };
-    }*/
+    template <typename Return, typename... Args>
+    Replace(Return (*func)(Args...)) -> Replace<Return (*)(Args...)>;
 
-    template <typename L>
-    typename std::enable_if<!util::LambdaHasCapture<L>::value, ReplaceHook<typename util::FunctionTraits<L>::FuncPtrType>>::type replace(L func) {
-        using Func = typename util::FunctionTraits<L>::FuncPtrType;
-        return { (Func)func };
+    template <typename Return, typename... Args>
+    Replace(Return (*func)(Args..., ...)) -> Replace<Return (*)(Args..., ...)>;
+
+    template <LambdaNoCaptureType L>
+    [[deprecated("use syntax without call to hk::hook::replace")]] Replace<typename util::FunctionTraits<L>::FuncPtrTypeStatic> replace(L func) {
+        using Traits = util::FunctionTraits<L>;
+        return { Traits::fromLambda(forward<L>(func)) };
+    }
+
+    template <AnyFunctionPointerType F>
+    [[deprecated("use syntax without call to hk::hook::replace")]] Replace<typename util::FunctionTraits<F>::FuncPtrTypeStatic> replace(F func) {
+        using Traits = util::FunctionTraits<F>;
+        return Replace<F>(func);
     }
 
 } // namespace hk::hook
 
 template <typename Ret, typename... Args>
-using HkReplace = hk::hook::ReplaceHook<Ret (*)(Args...)>;
+using HkReplace = hk::hook::Replace<Ret (*)(Args...)>;
+
 template <typename Ret, typename... Args>
-using HkReplaceVarArgs = hk::hook::ReplaceHook<Ret (*)(Args..., ...)>;
+using HkReplaceVarArgs = hk::hook::Replace<Ret (*)(Args..., ...)>;

@@ -17,7 +17,9 @@ namespace hk {
     class ValueOrResult;
 
     template <typename T>
-    constexpr Result::operator ValueOrResult<T>() const { return ValueOrResult<T>(*this); }
+    constexpr ResultBase::operator ValueOrResult<T>() const { return ValueOrResult<T>(Result(*this)); }
+    template <typename T>
+    constexpr Result::operator ValueOrResult<T>() const { return ValueOrResult<T>(Result(*this)); }
 
     template <typename T>
     struct ValueOrResultMapTraits;
@@ -39,35 +41,38 @@ namespace hk {
      */
     template <typename T>
     class ValueOrResult {
-        Result mResult = ResultSuccess();
-        union { // this is a union because it allows you to control the destruction of the object within in constexpr
+        union {
             T mValue;
+            Result mResult;
         };
+        bool mHasValue;
 
         constexpr T disown() {
-            HK_ABORT_UNLESS(hasValue(), "hk::ValueOrResult<%s>::disown(): No value (%04d-%04d/0x%x)",
-                util::getTypeName<T>(),
-                mResult.getModule() + 2000,
-                mResult.getDescription(),
-                mResult.getValue());
-            mResult = diag::ResultValueDisowned();
+            HK_ABORT_UNLESS_R(Result(*this));
 
-            return move(mValue);
+            T value = move(mValue);
+            mValue.~T();
+            mHasValue = false;
+            construct_at(&mResult, MAKE_RESULT(diag::ResultValueDisowned()));
+            return move(value);
         }
 
     public:
         using Type = T;
 
-        explicit constexpr ValueOrResult(Result result)
-            : mResult(result) {
-            HK_ABORT_UNLESS(result.failed(), "hk::ValueOrResult<%s>(Result): Result must not be ResultSuccess()", util::getTypeName<T>());
+        explicit constexpr ValueOrResult(Result result, diag::SourceLocation loc = diag::SourceLocation::current())
+            : mResult(result)
+            , mHasValue(false) {
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, result.failed(), "hk::ValueOrResult<%s>(Result): Result must not be ResultSuccess()", util::getTypeName<T>());
         }
 
-        constexpr ValueOrResult(const T& value) {
+        constexpr ValueOrResult(const T& value)
+            : mHasValue(true) {
             construct_at(&mValue, value);
         }
 
-        constexpr ValueOrResult(T&& value) {
+        constexpr ValueOrResult(T&& value)
+            : mHasValue(true) {
             construct_at(&mValue, forward<T>(value));
         }
 
@@ -76,7 +81,7 @@ namespace hk {
                 mValue.~T();
         }
 
-        constexpr bool hasValue() const { return mResult.succeeded(); }
+        constexpr bool hasValue() const { return mHasValue; }
 
         /**
          * @brief If a value is contained, call func with the value and return its result.
@@ -96,7 +101,7 @@ namespace hk {
                 } else
                     return func(disown());
             } else
-                return mResult;
+                return Result(*this);
         }
 
         /**
@@ -111,7 +116,7 @@ namespace hk {
             if (hasValue())
                 return func(disown());
 
-            return mResult;
+            return Result(*this);
         }
 
         /**
@@ -119,12 +124,8 @@ namespace hk {
          *
          * @return const T&
          */
-        constexpr const T& getInnerValue() const {
-            HK_ABORT_UNLESS(hasValue(), "hk::ValueOrResult<%s>::getInnerValue(): No value (%04d-%04d/0x%x)",
-                util::getTypeName<T>(),
-                mResult.getModule() + 2000,
-                mResult.getDescription(),
-                mResult.getValue());
+        constexpr const T& getInnerValue(diag::SourceLocation loc = diag::SourceLocation::current()) const {
+            HK_ABORT_UNLESS_R_WITH_LOCATION(loc, Result(*this));
             return mValue;
         }
 
@@ -144,7 +145,7 @@ namespace hk {
             return *this or defaultValue;
         }
 
-        constexpr operator Result() const { return mResult; }
+        constexpr operator Result() const { return mHasValue ? ResultSuccess() : mResult; }
         constexpr operator T() { return move(disown()); }
     };
 
@@ -155,15 +156,14 @@ namespace hk {
      */
     template <typename T>
     class ValueOrResult<T&> {
-        Result mResult = ResultSuccess();
-        T* mValueReference = nullptr;
+        union {
+            T* mValueReference;
+            Result mResult;
+        };
+        bool mHasValue;
 
         constexpr T& get() {
-            HK_ABORT_UNLESS(hasValue(), "hk::ValueOrResult<%s>::get(): No value (%04d-%04d/0x%x)",
-                util::getTypeName<T&>(),
-                mResult.getModule() + 2000,
-                mResult.getDescription(),
-                mResult.getValue());
+            HK_ABORT_UNLESS_R(Result(*this));
 
             return *mValueReference;
         }
@@ -171,22 +171,24 @@ namespace hk {
     public:
         using Type = T;
 
-        explicit constexpr ValueOrResult(Result result)
-            : mResult(result) {
-            HK_ABORT_UNLESS(result.failed(), "hk::ValueOrResult<%s>(Result): Result must not be ResultSuccess()", util::getTypeName<T&>());
+        explicit constexpr ValueOrResult(Result result, diag::SourceLocation loc = diag::SourceLocation::current())
+            : mResult(result)
+            , mHasValue(false) {
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, result.failed(), "hk::ValueOrResult<%s>(Result): Result must not be ResultSuccess()", util::getTypeName<T&>());
         }
 
         constexpr ValueOrResult(T* ptr)
-            : mValueReference(ptr) {
-            if (mValueReference == nullptr)
+            : mHasValue(ptr != nullptr) {
+            if (ptr != nullptr)
+                mValueReference = ptr;
+            else
                 mResult = ResultNoValue();
         }
 
         constexpr ValueOrResult(T& value)
-            : ValueOrResult(&value) {
-        }
+            : ValueOrResult(&value) { }
 
-        constexpr bool hasValue() const { return mResult.succeeded(); }
+        constexpr bool hasValue() const { return mHasValue; }
 
         /**
          * @brief If a value is contained, call func with the value and return its result.
@@ -205,8 +207,9 @@ namespace hk {
                     return ResultSuccess();
                 } else
                     return func(get());
+
             } else
-                return mResult;
+                return Result(*this);
         }
 
         /**
@@ -221,7 +224,7 @@ namespace hk {
             if (hasValue())
                 return func(get());
 
-            return mResult;
+            return Result(*this);
         }
 
         /**
@@ -229,16 +232,12 @@ namespace hk {
          *
          * @return T&
          */
-        constexpr T& getInnerValue() const {
-            HK_ABORT_UNLESS(hasValue(), "hk::ValueOrResult<%s>::getInnerValue(): No value (%04d-%04d/0x%x)",
-                util::getTypeName<T&>(),
-                mResult.getModule() + 2000,
-                mResult.getDescription(),
-                mResult.getValue());
+        constexpr const T& getInnerValue(diag::SourceLocation loc = diag::SourceLocation::current()) const {
+            HK_ABORT_UNLESS_R_WITH_LOCATION(loc, Result(*this));
             return get();
         }
 
-        constexpr T& operator or(T& defaultValue) const {
+        constexpr T& operator or(T& defaultValue) {
             return hasValue() ? get() : defaultValue;
         }
 
@@ -246,54 +245,69 @@ namespace hk {
             return *this or defaultValue;
         }
 
-        constexpr operator Result() const { return mResult; }
+        constexpr operator Result() const { return mHasValue ? ResultSuccess() : mResult; }
         constexpr operator T&() { return get(); }
         constexpr T* operator->() { return &get(); }
+        constexpr T* ptr() { return hasValue() ? &get() : nullptr; }
     };
 
     template <>
     class ValueOrResult<void> : public Result {
     public:
         using Type = Result;
-        ValueOrResult(Result result)
-            : Result(result) { }
+        constexpr ValueOrResult() = default;
 
-        ValueOrResult() = default;
+        constexpr ValueOrResult(Result result)
+            : Result(result) {
+        }
     };
 
     namespace detail {
 
-        template <typename T, util::TemplateString AbortMsg, util::TemplateString File, int Line>
+        template <typename Result, typename T, util::TemplateString Expr, util::TemplateString File, u32 Line, u16 Col>
+        struct ResultChecker<Result, ValueOrResult<T>, Expr, File, Line, Col> {
+            hk_alwaysinline static constexpr Result check(const ValueOrResult<T>& value) { return MAKE_RESULT_IMPL(Result(value), Expr.value, File.value, Line, Col); }
+        };
+
+        template <typename Result, typename T, util::TemplateString Expr, util::TemplateString File, u32 Line, u16 Col>
+        struct ResultChecker<Result, ValueOrResult<T&>, Expr, File, Line, Col> {
+            hk_alwaysinline static constexpr Result check(const ValueOrResult<T&>& value) { return MAKE_RESULT_IMPL(Result(value), Expr.value, File.value, Line, Col); }
+        };
+
+        template <typename T, util::TemplateString Expr, util::TemplateString File, u32 Line, u16 Col>
         struct UnwrapChecker;
 
-        template <typename T, util::TemplateString AbortMsg, util::TemplateString File, int Line>
-        struct UnwrapChecker<T*, AbortMsg, File, Line> {
+        template <typename T, util::TemplateString Expr, util::TemplateString File, u32 Line, u16 Col>
+        struct UnwrapChecker<T*, Expr, File, Line, Col> {
             static hk_alwaysinline T* check(T* value) {
+                const Result _result_temp = ResultChecker<Result, T*, Expr, File, Line, Col>::check(value);
 
                 if (value == nullptr) {
 #if defined(HK_RELEASE) and not defined(HK_RELEASE_DEBINFO)
-                    diag::abortReleaseImpl<File, Line>(ResultNoValue());
+                    diag::abortReleaseImpl<File, Line, Col>(_result_temp);
 #else
                     diag::abortImpl(
                         HAS_NNSDK(svc::BreakReason_User, )
-                            ResultNoValue(),
+                            _result_temp,
                         File.value,
                         Line,
+                        Col,
                         diag::cNullptrUnwrapFormat,
-                        AbortMsg.value);
+                        Expr.value);
 #endif
                 }
                 return value;
             }
         };
 
-        template <typename T, util::TemplateString AbortMsg, util::TemplateString File, int Line>
-        struct UnwrapChecker<ValueOrResult<T>, AbortMsg, File, Line> {
+        template <typename T, util::TemplateString Expr, util::TemplateString File, u32 Line, u16 Col>
+        struct UnwrapChecker<ValueOrResult<T>, Expr, File, Line, Col> {
             static hk_alwaysinline T check(ValueOrResult<T>&& value) {
-                const Result _result_temp = value;
+                const Result _result_temp = ResultChecker<Result, ValueOrResult<T>, Expr, File, Line, Col>::check(value);
+
                 if (_result_temp.failed()) {
 #if defined(HK_RELEASE) and not defined(HK_RELEASE_DEBINFO)
-                    diag::abortReleaseImpl<File, Line>(_result_temp);
+                    diag::abortReleaseImpl<File, Line, Col>(_result_temp);
 #else
                     const char* _result_temp_name = diag::getResultName(_result_temp);
                     if (_result_temp_name != nullptr) {
@@ -302,22 +316,24 @@ namespace hk {
                                 _result_temp,
                             File.value,
                             Line,
+                            Col,
                             diag::cUnwrapResultFormatWithName,
                             _result_temp.getModule() + 2000,
                             _result_temp.getDescription(),
                             _result_temp_name,
-                            AbortMsg.value);
+                            Expr.value);
                     } else {
                         diag::abortImpl(
                             HAS_NNSDK(svc::BreakReason_User, )
                                 _result_temp,
                             File.value,
                             Line,
+                            Col,
                             diag::cUnwrapResultFormat,
                             _result_temp.getModule() + 2000,
                             _result_temp.getDescription(),
                             _result_temp.getValue(),
-                            AbortMsg.value);
+                            Expr.value);
                     }
 #endif
                 }
@@ -325,13 +341,14 @@ namespace hk {
             }
         };
 
-        template <typename T, util::TemplateString AbortMsg, util::TemplateString File, int Line>
-        struct UnwrapChecker<ValueOrResult<T&>, AbortMsg, File, Line> {
+        template <typename T, util::TemplateString Expr, util::TemplateString File, u32 Line, u16 Col>
+        struct UnwrapChecker<ValueOrResult<T&>, Expr, File, Line, Col> {
             static hk_alwaysinline ValueOrResult<T&> check(ValueOrResult<T&>&& value) {
-                const Result _result_temp = value;
+                const Result _result_temp = ResultChecker<Result, ValueOrResult<T&>, Expr, File, Line, Col>::check(value);
+
                 if (_result_temp.failed()) {
 #if defined(HK_RELEASE) and not defined(HK_RELEASE_DEBINFO)
-                    diag::abortReleaseImpl<File, Line>(_result_temp);
+                    diag::abortReleaseImpl<File, Line, Col>(_result_temp);
 #else
                     const char* _result_temp_name = diag::getResultName(_result_temp);
                     if (_result_temp_name != nullptr) {
@@ -340,22 +357,24 @@ namespace hk {
                                 _result_temp,
                             File.value,
                             Line,
+                            Col,
                             diag::cUnwrapResultFormatWithName,
                             _result_temp.getModule() + 2000,
                             _result_temp.getDescription(),
                             _result_temp_name,
-                            AbortMsg.value);
+                            Expr.value);
                     } else {
                         diag::abortImpl(
                             HAS_NNSDK(svc::BreakReason_User, )
                                 _result_temp,
                             File.value,
                             Line,
+                            Col,
                             diag::cUnwrapResultFormat,
                             _result_temp.getModule() + 2000,
                             _result_temp.getDescription(),
                             _result_temp.getValue(),
-                            AbortMsg.value);
+                            Expr.value);
                     }
 #endif
                 }
@@ -368,11 +387,13 @@ namespace hk {
  *        When VALUE is a pointer, abort if it is nullptr.
  *
  */
-#define HK_UNWRAP(VALUE, ...)                                                                                                                   \
-    ({                                                                                                                                          \
-        auto&& _hk_unwrap_v = VALUE __VA_OPT__(, ) __VA_ARGS__;                                                                                 \
-        using _ValueT = std::remove_reference_t<decltype(_hk_unwrap_v)>;                                                                        \
-        ::hk::detail::UnwrapChecker<_ValueT, #VALUE __VA_OPT__(",") #__VA_ARGS__, __FILE__, __LINE__>::check(::forward<_ValueT>(_hk_unwrap_v)); \
+#define HK_UNWRAP(VALUE, ...)                                                                                                                            \
+    ({                                                                                                                                                   \
+        constexpr static u16 _column = ::hk::diag::SourceLocation::current().column() - __builtin_strlen(#VALUE __VA_OPT__(",") #__VA_ARGS__);           \
+                                                                                                                                                         \
+        auto&& _hk_unwrap_v = VALUE __VA_OPT__(, ) __VA_ARGS__;                                                                                          \
+        using _ValueT = ::hk::util::tRemoveReference<decltype(_hk_unwrap_v)>;                                                                            \
+        ::hk::detail::UnwrapChecker<_ValueT, #VALUE __VA_OPT__(",") #__VA_ARGS__, __FILE__, __LINE__, _column>::check(::forward<_ValueT>(_hk_unwrap_v)); \
     })
 
         template <typename T>
@@ -395,15 +416,18 @@ namespace hk {
  * Function must return Result.
  */
 #undef HK_TRY
-#define HK_TRY(VALUE, ...)                                                                                              \
-    ({                                                                                                                  \
-        auto&& _value_temp = VALUE __VA_OPT__(, ) __VA_ARGS__;                                                          \
-        using _ValueT = std::remove_reference_t<decltype(_value_temp)>;                                                 \
-                                                                                                                        \
-        const ::hk::Result _result_temp = ::hk::detail::ResultChecker<_ValueT>::check(::forward<_ValueT>(_value_temp)); \
-        if (_result_temp.failed())                                                                                      \
-            return _result_temp;                                                                                        \
-        ::hk::detail::getTryExpressionValue(::move(_value_temp));                                                       \
+#define HK_TRY(VALUE, ...)                                                                                                                                                                      \
+    ({                                                                                                                                                                                          \
+        constexpr static u16 _column = ::hk::diag::SourceLocation::current().column() - u16(__builtin_strlen(#VALUE __VA_OPT__(",") #__VA_ARGS__));                                             \
+                                                                                                                                                                                                \
+        auto&& _value_temp = VALUE __VA_OPT__(, ) __VA_ARGS__;                                                                                                                                  \
+        using _ValueT = ::hk::util::tRemoveReference<decltype(_value_temp)>;                                                                                                                    \
+        using _ResultT = ::hk::detail::TryResultType<_ValueT>::Type;                                                                                                                            \
+                                                                                                                                                                                                \
+        const _ResultT _result_temp = ::hk::detail::ResultChecker<_ResultT, _ValueT, #VALUE __VA_OPT__(",") #__VA_ARGS__, __FILE__, __LINE__, _column>::check(::forward<_ValueT>(_value_temp)); \
+        if (_result_temp.failed())                                                                                                                                                              \
+            return _result_temp;                                                                                                                                                                \
+        ::hk::detail::getTryExpressionValue(::move(_value_temp));                                                                                                                               \
     })
 
 } // namespace hk

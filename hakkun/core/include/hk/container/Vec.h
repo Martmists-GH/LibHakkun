@@ -30,6 +30,9 @@ namespace hk {
             }
 
             constexpr static void free(Span<T> data, ::size capacity) {
+                if (data.data() == nullptr)
+                    return;
+
                 if consteval {
                     std::allocator<T>().deallocate(data.data(), capacity);
                 } else {
@@ -70,5 +73,7 @@ namespace hk {
         friend Super::Super::Super::Super;
         friend Super::Super::Super::Super::Super;
     };
+
+    HK_SPANOPERATIONSWITHBUFFERPOINTER_DEDUCTION_GUIDE(Vec, Vec<T>);
 
 } // namespace hk

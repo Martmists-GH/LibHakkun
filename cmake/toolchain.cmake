@@ -3,6 +3,8 @@ message(STATUS "Current working directory: ${CMAKE_BINARY_DIR}")
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -nostartfiles -Wno-unused-command-line-argument")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -nostartfiles -Wno-unused-command-line-argument")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fuse-ld=lld")
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fuse-ld=lld")
+set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -fuse-ld=lld")
 
 if (CMAKE_SOURCE_DIR MATCHES "TryCompile") # There is no Better way to eliminate this Parasite
     return()
@@ -40,10 +42,27 @@ else()
     endif()
 endif()
 
+set(LLVM_PREFIX "")
+if (${APPLE})
+    if (${CMAKE_SYSTEM_PROCESSOR} STREQUAL "aarch64")
+        if (NOT EXISTS "/opt/homebrew/opt/llvm/bin/")
+            message(FATAL_ERROR "LLVM not installed! Please install llvm with brew")
+        endif()
+        set(LLVM_PREFIX "/opt/homebrew/opt/llvm/bin/")
+    elseif (${CMAKE_SYSTEM_PROCESSOR} STREQUAL "x86_64")
+        if (NOT EXISTS "/usr/local/opt/llvm/bin/")
+            message(FATAL_ERROR "LLVM not installed! Please install llvm with brew")
+        endif()
+        set(LLVM_PREFIX "/usr/local/opt/llvm/bin/")
+    endif()
+endif()
+
 set(CMAKE_SYSTEM_VERSION "${CMAKE_SYSTEM_NAME}/Clang")
-set(CMAKE_ASM_COMPILER "clang")
-set(CMAKE_C_COMPILER "clang")
-set(CMAKE_CXX_COMPILER "clang++")
+set(CMAKE_ASM_COMPILER "${LLVM_PREFIX}clang")
+set(CMAKE_C_COMPILER "${LLVM_PREFIX}clang")
+set(CMAKE_CXX_COMPILER "${LLVM_PREFIX}clang++")
+set(CMAKE_RANLIB "${LLVM_PREFIX}llvm-ranlib")
+set(CMAKE_AR "${LLVM_PREFIX}llvm-ar")
 set(CMAKE_EXECUTABLE_SUFFIX ".nss")
 set(ARCH_FLAGS "--target=${TARGET_TRIPLE} -mcpu=${CPU} -fPIC -nodefaultlibs ${TARGET_FLAGS}")
 
@@ -108,7 +127,12 @@ endforeach()
 
 if (NOT STDLIB_FOUND)
     message(WARNING "Standard library not found! Running setup_libcxx_prepackaged.py")
-    execute_process(COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/sys/tools/setup_libcxx_prepackaged.py ${ARCH_NAME}
+    set(PLATFORM_STR nx)
+    if (IS_OUNCE)
+        set(PLATFORM_STR ounce)
+    endif()
+
+    execute_process(COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/sys/tools/setup_libcxx_prepackaged.py ${ARCH_NAME} ${PLATFORM_STR}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         RESULT_VARIABLE result
     )

@@ -1,12 +1,8 @@
 include(config/config.cmake)
-include(sys/cmake/apply_config.cmake)
-include(sys/cmake/generate_exefs.cmake)
-include(sys/cmake/addons.cmake)
-include(sys/cmake/module_config.cmake)
-
-if (MODULE_BINARY STREQUAL "rtld")
-    message(FATAL_ERROR "Hakkun cannot be used in place of rtld")
-endif()
+include(${CMAKE_CURRENT_LIST_DIR}/apply_config.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/generate_exefs.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/addons.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/module_config.cmake)
 
 set(CMAKE_EXECUTABLE_SUFFIX ".nss")
 set(ROOTDIR ${CMAKE_CURRENT_SOURCE_DIR})
@@ -15,10 +11,20 @@ target_link_options(${PROJECT_NAME} PRIVATE -T${MISC_LINKER_SCRIPT})
 
 apply_config(${PROJECT_NAME})
 
+if (MODULE_BINARY)
+    if (MODULE_BINARY STREQUAL "rtld")
+        message(FATAL_ERROR "Hakkun cannot be used in place of rtld")
+    endif()
+
+    if (HAKKUN_TARGET STREQUAL MODULE_DLL)
+        message(FATAL_ERROR "cannot specify MODULE_BINARY with MODULE_DLL")
+    endif()
+endif()
+
 add_subdirectory(sys/hakkun)
 add_to_visibility(${PROJECT_SOURCE_DIR}/exported.txt)
 add_to_visibility(${PROJECT_SOURCE_DIR}/sys/data/exported_syms_module.txt)
-if (HAKKUN_STANDALONE)
+if (HAKKUN_TARGET STREQUAL MODULE_STANDALONE)
     if (IS_32_BIT)
         set(REGISTER_WIDTH 32)
     else()
@@ -38,7 +44,7 @@ if (TARGET_IS_STATIC)
     add_dependencies(${PROJECT_NAME} rtld)
 endif()
 
-if (HAKKUN_STANDALONE)
+if (HAKKUN_TARGET STREQUAL MODULE_STANDALONE)
     include(sys/cmake/rtld_standalone.cmake)
 
     add_rtld_standalone()

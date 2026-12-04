@@ -5,35 +5,6 @@
 
 namespace hk::util {
 
-    // Misc
-
-    template <typename T>
-    constexpr T min(T first) {
-        return first;
-    }
-
-    template <typename T, typename... Args>
-    constexpr T min(T first, Args... args) {
-        T minOfRest = min(args...);
-        return (first < minOfRest) ? first : minOfRest;
-    }
-
-    template <typename T>
-    constexpr T max(T first) {
-        return first;
-    }
-
-    template <typename T, typename... Args>
-    constexpr T max(T first, Args... args) {
-        T maxOfRest = max(args...);
-        return (first > maxOfRest) ? first : maxOfRest;
-    }
-
-    template <typename T, size N>
-    constexpr size arraySize(T (&array)[N]) {
-        return N;
-    }
-
     // Vectors
 
     template <typename T>
@@ -44,6 +15,10 @@ namespace hk::util {
         constexpr Vector2(T x, T y)
             : x(x)
             , y(y) { }
+
+        constexpr bool operator==(const Vector2& rhs) const {
+            return x == rhs.x && y == rhs.y;
+        }
 
         constexpr Vector2 operator+(const Vector2& rhs) const {
             return { x + rhs.x, y + rhs.y };
@@ -151,6 +126,10 @@ namespace hk::util {
             , y(y)
             , z(z) { }
 
+        constexpr bool operator==(const Vector3& rhs) const {
+            return x == rhs.x && y == rhs.y && z == rhs.z;
+        }
+
         constexpr Vector3 operator+(const Vector3& rhs) const {
             return { x + rhs.x, y + rhs.y, z + rhs.z };
         }
@@ -255,6 +234,133 @@ namespace hk::util {
     using Vector3f64 = Vector3<f64>;
     using Vector3i = Vector3<int>;
 
+    template <typename T>
+    struct Vector4 {
+        T x = 0, y = 0, z = 0, w = 0;
+
+        constexpr Vector4() = default;
+        constexpr Vector4(T x, T y, T z, T w)
+            : x(x)
+            , y(y)
+            , z(z)
+            , w(w) { }
+
+        constexpr bool operator==(const Vector4& rhs) const {
+            return x == rhs.x && y == rhs.y && z == rhs.z && w == rhs.w;
+        }
+
+        constexpr Vector4 operator+(const Vector4& rhs) const {
+            return { x + rhs.x, y + rhs.y, z + rhs.z, w + rhs.w };
+        }
+        constexpr Vector4 operator-(const Vector4& rhs) const {
+            return { x - rhs.x, y - rhs.y, z - rhs.z, w - rhs.w };
+        }
+        constexpr Vector4 operator*(const Vector4& rhs) const {
+            return { x * rhs.x, y * rhs.y, z * rhs.z, w * rhs.w };
+        }
+        constexpr Vector4 operator/(const Vector4& rhs) const {
+            return { x / rhs.x, y / rhs.y, z / rhs.z, w / rhs.w };
+        }
+
+        constexpr Vector4& operator+=(const Vector4& rhs) {
+            x += rhs.x;
+            y += rhs.y;
+            z += rhs.z;
+            w += rhs.w;
+            return *this;
+        }
+        constexpr Vector4& operator-=(const Vector4& rhs) {
+            x -= rhs.x;
+            y -= rhs.y;
+            z -= rhs.z;
+            w -= rhs.w;
+            return *this;
+        }
+        constexpr Vector4& operator*=(const Vector4& rhs) {
+            x *= rhs.x;
+            y *= rhs.y;
+            z *= rhs.z;
+            w *= rhs.w;
+            return *this;
+        }
+        constexpr Vector4& operator/=(const Vector4& rhs) {
+            x /= rhs.x;
+            y /= rhs.y;
+            z /= rhs.z;
+            w /= rhs.w;
+            return *this;
+        }
+
+        constexpr Vector4 operator+(T v) {
+            return { x + v, y + v, z + v, w + v };
+        }
+        constexpr Vector4 operator-(T v) {
+            return { x - v, y - v, z - v, w - v };
+        }
+        constexpr Vector4 operator*(T v) {
+            return { x * v, y * v, z * v, w * v };
+        }
+        constexpr Vector4 operator/(T v) {
+            return { x / v, y / v, z / v, w / v };
+        }
+
+        constexpr Vector4& operator+=(T v) {
+            x += v;
+            y += v;
+            z += v;
+            w += v;
+            return *this;
+        }
+        constexpr Vector4& operator-=(T v) {
+            x -= v;
+            y -= v;
+            z -= v;
+            w -= v;
+            return *this;
+        }
+        constexpr Vector4& operator*=(T v) {
+            x *= v;
+            y *= v;
+            z *= v;
+            w *= v;
+            return *this;
+        }
+        constexpr Vector4& operator/=(T v) {
+            x /= v;
+            y /= v;
+            z /= v;
+            w /= v;
+        }
+
+        constexpr T length() {
+            return std::sqrt(x * x + y * y + z * z + w * w);
+        }
+
+        constexpr Vector4& normalize() {
+            const T len = length();
+            if (len > 0) {
+                const T invLen = 1 / len;
+                *this *= invLen;
+            }
+
+            return *this;
+        }
+
+        constexpr operator Vector4<f32>() const {
+            return Vector4<f32>(f32(x), f32(y), f32(z), f32(w));
+        }
+        constexpr operator Vector4<f64>() const {
+            return Vector4<f64>(f64(x), f64(y), f64(z), f64(w));
+        }
+        constexpr operator Vector4<int>() const {
+            return Vector4<int>(int(x), int(y), int(z), int(w));
+        }
+    };
+
+    using Vector4f = Vector4<f32>;
+    using Vector4f64 = Vector4<f64>;
+    using Vector4i = Vector4<int>;
+
     // Bit math
 
     template <typename T>
@@ -344,14 +450,72 @@ namespace hk::util {
         return ((value >> shift) | (value << (width - shift))) & mask;
     }
 
-    template <size Width, size NumShift>
-    constexpr bool isRepresentable(u64 value) {
-        for (size i = 0; i < NumShift; i++) {
-            if ((value & (bits(Width) << (i * Width))) == value) {
-                return true;
+    template <UnsignedIntegerType T>
+    constexpr typename IntegerTraits<T>::SignedTraits::Type signExtend(T value, int width) {
+        using Signed = typename IntegerTraits<T>::SignedTraits::Type;
+        Signed mask = Signed(1) << (width - 1);
+        return (value ^ mask) - mask;
+    }
+
+    template <UnsignedIntegerType T, size NumValues = 1>
+    struct WildcardBits {
+        T mask;
+        T bits[NumValues] { 0 };
+
+        using Traits = IntegerTraits<T>;
+
+        constexpr bool test(T value) const {
+            T testValue = value & mask;
+            for (int i = 0; i < NumValues; i++)
+                if (testValue == bits[i])
+                    return true;
+            return false;
+        }
+
+        template <size N>
+        constexpr WildcardBits(T mask, T (&bits)[N])
+            : mask(mask) {
+            copy(this->bits, bits, N);
+        }
+
+        template <size N>
+            requires(NumValues == 1)
+        consteval WildcardBits(const char (&expr)[N])
+            : mask(hk::bits(N - 1)) {
+            if (N - 1 > Traits::cWidth)
+                throwErr("too big");
+
+            T& bits = this->bits[0];
+
+            for (int i = 0; i < N - 1; i++) {
+                const size idx = N - i - 2;
+                const char curBit = expr[idx];
+
+                if (curBit == '?')
+                    mask &= ~bit(i);
+                else if (curBit == '1')
+                    bits |= bit(i);
+                else if (curBit == '0')
+                    ;
+                else
+                    throwErr("Invalid bit: ", curBit);
             }
         }
-        return false;
-    }
+
+        template <size RhsNumValues>
+        constexpr WildcardBits<T, NumValues + RhsNumValues> operator or(const WildcardBits<T, RhsNumValues>& rhs) const {
+            T values[NumValues + RhsNumValues];
+            copy(values, this->bits, NumValues);
+            copy(values + NumValues, rhs.bits, RhsNumValues);
+            return { mask & rhs.mask, values };
+        }
+
+    private:
+        template <typename... Args>
+        constexpr void throwErr(Args...) {
+            char v[0];
+            (void)v[1];
+        }
+    };
 
 } // namespace hk::util

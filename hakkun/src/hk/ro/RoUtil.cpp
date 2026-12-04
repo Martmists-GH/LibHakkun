@@ -28,7 +28,7 @@ namespace hk::ro {
 
         diag::logLine("hk::ro: %zu modules collected from g_pAutoLoadList:", sNumModules);
 
-        std::sort(sModules, sModules + sNumModules, [](const RoModule& a, const RoModule& b) {
+        util::insertionSort(sModules, sNumModules, [](const RoModule& a, const RoModule& b) {
             if (a.getNnModule() == nullptr || a.getNnModule()->m_Base == 0 || b.getNnModule() == nullptr || b.getNnModule()->m_Base == 0)
                 HK_ABORT_UNLESS_R(ResultRtldModuleInvalid());
             return a.getNnModule()->m_Base < b.getNnModule()->m_Base;
@@ -43,7 +43,7 @@ namespace hk::ro {
 
             Result rc = ResultSuccess();
             if (nnModule == nullptr || nnModule->m_Base == 0)
-                rc = ResultRtldModuleInvalid();
+                rc = MAKE_RESULT(ResultRtldModuleInvalid());
             HK_ABORT_UNLESS_R(rc);
 
             HK_ABORT_UNLESS_R(module.findRanges());
@@ -90,10 +90,12 @@ namespace hk::ro {
     }
 
     hk_alwaysinline RoModule* getSelfModule() { return getModuleByIndex(sSelfModuleIdx); }
+    hk_alwaysinline RoModule* getMainModule() { return getModuleByIndex(HK_HOMEBREW_TYPE == HK_HOMEBREW_HBLOADER ? 0 : 1); }
+#if HK_HOMEBREW_TYPE != HK_HOMEBREW_HBLOADER
     hk_alwaysinline RoModule* getRtldModule() { return getModuleByIndex(0); }
-    hk_alwaysinline RoModule* getMainModule() { return getModuleByIndex(1); }
-#ifndef TARGET_IS_STATIC
+#if !defined(TARGET_IS_STATIC)
     hk_alwaysinline RoModule* getSdkModule() { return getModuleByIndex(sNumModules - 1); }
+#endif
 #endif
 
     RoModule* getModuleContaining(ptr addr) {
@@ -113,7 +115,7 @@ namespace hk::ro {
             __builtin_memcpy(out, buildId, cBuildIdSize);
             return ResultSuccess();
         }
-        return ResultGnuHashMissing();
+        return MAKE_RESULT(ResultGnuHashMissing());
     }
 
     ptr lookupSymbol(const char* symbol) {

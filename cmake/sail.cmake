@@ -6,7 +6,7 @@ set(SAIL_LIBS
     )
 
 include(config/config.cmake)
-include(sys/cmake/watch.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/watch.cmake)
 set(SAIL_REVISION K)
 
 function (usesail lib)
@@ -45,6 +45,10 @@ function (usesail lib)
         
         add_custom_command(TARGET ${lib} PRE_LINK
             COMMAND ${SAIL_CMD}
+        )
+
+        add_custom_command(TARGET ${lib} PRE_LINK
+            COMMAND ${CMAKE_COMMAND} -E echo "-- Linking"
         )
     endif()
 endfunction()

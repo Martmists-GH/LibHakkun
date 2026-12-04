@@ -12,7 +12,7 @@ namespace hk {
                 T mData[Capacity];
                 mutable T* mDataPtrForConsteval;
             };
-            size mSize = 0;
+            SmallestUnsignedInteger<Capacity> mSize = 0;
 
         public:
             constexpr FixedVecStorage() {
@@ -63,10 +63,10 @@ namespace hk {
      * @tparam Capacity
      */
     template <typename T, size Capacity>
-    class FixedVec : public VecOperations<T, detail::FixedVecStorage<T, Capacity>> {
+    class FixedVec : public VecOperations<T, detail::FixedVecStorage<T, Capacity>, true> {
 
     public:
-        using Super = VecOperations<T, detail::FixedVecStorage<T, Capacity>>;
+        using Super = VecOperations<T, detail::FixedVecStorage<T, Capacity>, true>;
 
         using Super::Super;
 
@@ -75,11 +75,15 @@ namespace hk {
         friend Super::Super::Super;
         friend Super::Super::Super::Super;
         friend Super::Super::Super::Super::Super;
+
+        constexpr bool full() const { return Super::size() == Capacity; }
     };
 
     template <typename T, size N>
     FixedVec(T (&data)[N]) -> FixedVec<T, N>;
     template <typename T, size N>
     FixedVec(const T (&data)[N]) -> FixedVec<T, N>;
+    template <typename T, size N>
+    Span(const FixedVec<T, N>&) -> Span<T>;
 
 } // namespace hk

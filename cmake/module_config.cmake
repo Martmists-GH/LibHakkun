@@ -1,9 +1,9 @@
 include(config/config.cmake)
-include(sys/cmake/apply_config.cmake)
-include(sys/cmake/generate_exefs.cmake)
-include(sys/cmake/addons.cmake)
-include(sys/cmake/watch.cmake)
-include(sys/cmake/visibility.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/apply_config.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/generate_exefs.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/addons.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/watch.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/visibility.cmake)
 
 if (IS_32_BIT)
     set(LINKER_SCRIPT "${CMAKE_SOURCE_DIR}/sys/data/link.armv7a.ld")
@@ -30,7 +30,6 @@ function(apply_module_config module useLinkerScript init)
     apply_config(${module})
 
     target_link_libraries(${module} PRIVATE LibHakkun)
-    target_include_directories(${module} PRIVATE sys/hakkun/include)
 
     clear_visibility()
 endfunction()

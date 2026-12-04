@@ -1,10 +1,18 @@
 # <span style="font-size: 48px">Hakkun</span> ![goober](https://mario.wiki.gallery/images/0/0e/Ninji_PMSS.png)
 
-Modular C++ toolchain and set of libraries for userspace Nintendo Switch processes with 64-bit and 32-bit support. This is the library repository to be cloned as submodule into a project. An example project can be found [here](https://github.com/fruityloops1/Hakkun-Example)
+Modular C++ toolchain and set of libraries for userspace Nintendo Switch processes with 64-bit and 32-bit support. This is the library repository to be cloned as submodule into a project.
+
+Templates:
+* https://codeberg.org/fruityloops1/Hakkun-Template - Code modification
+
+Example projects:
+* https://codeberg.org/fruityloops1/Hakkun-SMO-Example - Super Mario Odyssey
+
+Development happens at https://codeberg.org/fruityloops1/LibHakkun (GitHub repo is a mirror)
 
 ## Features
 * Clang/LLVM toolchain, linking musl libc + LLVM libc++
-* Can be used for standalone programs, or for modification of existing ones
+* Can be used for standalone programs, modification of existing ones, NROs, and homebrews
 * Compatible with RTLD
 * Bundled with RTLD reimplementation [WIP]
 * Compatible with programs that statically link RTLD into their main executable
@@ -16,14 +24,14 @@ Modular C++ toolchain and set of libraries for userspace Nintendo Switch process
 * Framework and user code clearly separated with a submodule to prevent messy codebases and forks
 * Multiple addons with additional functionality:
     * Rendering:
-        * [Nvn](https://github.com/fruityloops1/LibHakkun/tree/main/addons/Nvn)
-        * [DebugRenderer](https://github.com/fruityloops1/LibHakkun/tree/main/addons/DebugRenderer)
-        * [ImGui](https://github.com/fruityloops1/LibHakkun/tree/main/addons/ImGui)
+        * [Nvn](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/Nvn)
+        * [DebugRenderer](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/DebugRenderer)
+        * [ImGui](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/ImGui)
     * Memory Allocation:
-        * [ExpHeap](https://github.com/fruityloops1/LibHakkun/tree/main/addons/ExpHeap)
-        * [HeapSourceBss](https://github.com/fruityloops1/LibHakkun/tree/main/addons/HeapSourceBss)
-        * [HeapSourceDynamic](https://github.com/fruityloops1/LibHakkun/tree/main/addons/HeapSourceDynamic)
-* SF client implementation [WIP]: 
+        * [ExpHeap](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/ExpHeap)
+        * [HeapSourceBss](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/HeapSourceBss)
+        * [HeapSourceDynamic](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/HeapSourceDynamic)
+* SF client implementation [WIP]:
     * SM, PM, LM, Socket
 
 ## Setup
@@ -31,7 +39,7 @@ Modular C++ toolchain and set of libraries for userspace Nintendo Switch process
 * CMake + GNUMake or Ninja
 * cURL
 * Clang, LLVM, LLD 19 or later
-* Python 3.10, `pyelftools`, `mmh`, and `lz4` packages
+* Python 3.11, `pyelftools`, `mmh`, and `lz4` packages
 #### Compile stdlibs and sail
 
 This part can be skipped, since these scripts are ran automatically when needed.
@@ -54,15 +62,17 @@ With a CMakeLists.txt setup similar to the [example repository](https://github.c
 ## Deploy
 Hakkun provides 2 ways of deploying the built files into a usable structure, besides manually copying from the build folder:
 #### SD
-By default, module files are output into the `sd` folder in the build folder in Atmosphère's LayeredFS structure:
+By default, binaries are output into the `sd` folder in the build folder in Atmosphère's LayeredFS structure/the switch folder:
 ```
 sd
-└── atmosphere
-    └── contents
-        └── 0100000000010000
-            └── exefs
-                ├── main.npdm
-                └── subsdk4
+├── atmosphere
+│   └── contents
+│       └── 0100000000010000
+│           └── exefs
+│               ├── main.npdm
+│               └── subsdk4
+└───switch
+    └── YourProject.nro
 ```
 #### FTP
 If following environment variables are set, Hakkun will automatically attempt to upload files to an FTP server after linking:
@@ -76,6 +86,7 @@ A GitHub workflow template can be found in .github/workflow_templates/build.yml.
 ## Configuration
 #### config.cmake
 Hakkun provides various options that you can configure from `config/config.cmake` within your repository:
+##### Common options
 * `LINKFLAGS`: Flags passed to compiler linking command
 * `LLDFLAGS`: Flags passed to linker
 * `OPTIMIZE_OPTIONS_DEBUG`: Optimization options for Debug mode
@@ -84,16 +95,29 @@ Hakkun provides various options that you can configure from `config/config.cmake
 * `DEFINITIONS`: Preprocessor definitions
 * `INCLUDES`: Include directories
 * `ASM_OPTIONS`, `C_OPTIONS`, `CXX_OPTIONS`: Various compiler options
-* `IS_32_BIT`: Whether or not target is 32-bit 
-* `TARGET_IS_STATIC`: Whether or not target program has statically linked rtld/sdk. Usually sysmodules or applets do this, Applications do not. Enabling this will also add a dummy RTLD module, to work around an unfortunate decision in `loader`
+* `IS_32_BIT`: Whether or not target is 32-bit
+* `IS_OUNCE`: Whether or not to build an Ounce binary
+* `HAKKUN_TARGET`: Type of program, MODULE by default
+    * `MODULE`: Default RTLD module (e.g. for game mods)
+    * `MODULE_STANDALONE`: Standalone main module providing nn::init::Start + rtld module, packs an exefs.nsp (e.g. for sysmodules)
+    * `MODULE_DLL`: Outputs as a dynamic-link module (NRO) (e.g. for homebrews)
+* `HOMEBREW_TYPE`: Type of homebrew loader to target
+    * `NONE`: Default
+    * `HBLOADER`: Target nx-hbloader (libnx)
+* `TRAMPOLINE_LEVEL`: Level for trampoline hook.
+    * 0: only basic backups (no b.cond, cbz/cbnz, tbz/tbnz), +-128MB branch range
+    * 1: all backups, +-128MB branch range
+    * 2: all backups, infinite branch range
+* `USE_ADVANCED_RESULT`: Whether to enable stack trace building in hk::Result. Use hk::ResultNN to mask out extra data for compatibility with nn::Result
+* `HAKKUN_ADDONS`: List of Hakkun addons to enable
+##### `MODULE`/`MODULE_STANDALONE` options
 * `MODULE_NAME`: Name of your output RTLD module
 * `TITLE_ID`: Title ID of the target program
 * `MODULE_BINARY`: ExeFS slot for your output module (can be sdk, or subsdk0-subsdk9)
 * `SDK_PAST_1900`: Enable if RTLD version of target program is from SDK 19.0.0 or later, usually the case with titles updated in or later than late 2024
+* `TARGET_IS_STATIC`: Whether or not target program has statically linked rtld/sdk. Usually sysmodules or applets do this, Applications do not. Enabling this will also add a dummy RTLD module, to work around an unfortunate decision in `loader`
 * `USE_SAIL`: Whether or not to use sail. If disabled, you can dynamic link normally
-* `TRAMPOLINE_POOL_SIZE`: Maximum amount of trampoline hooks
 * `BAKE_SYMBOLS`: Whether or not to 'bake' symbols provided by sail. Baking will replace all string references to symbols with hashes, reducing binary size at the expense of harder debugging
-* `HAKKUN_ADDONS`: List of Hakkun addons to enable
 #### Sail
 Sail reads the following configuration file:
 ##### VersionList.sym
@@ -183,11 +207,11 @@ Symbols can be accessed directly through linking, or through hk::util::lookupSym
 using namespace hk;
 
 // trampoline hook
-HkTrampoline<int, void*> myHook = hook::trampoline([](void* something) -> int {
-    int value = myHook.orig(something); // call original function
+HkTrampoline myHook = [](TrampolineStatic(), void* something) -> int /* don't forget the return type! */ {
+    int value = orig(something); // call original function
     // do something ...
     return value;
-});
+};
 
 static void test() { }
 
@@ -221,7 +245,6 @@ extern "C" void hkMain() {
         .uninstall();
 }
 ```
-Please note trampoline hooks do not relocate instructions at the moment, which should not be a problem as long as you hook at instructions that do not need to be relocated (avoid branches, adrp, etc.)
 
 ## Credits:
 * shadowninja108
@@ -230,5 +253,10 @@ Please note trampoline hooks do not relocate instructions at the moment, which s
 * tetraxile
 * GLOSHSEP
 
-## License
-The LICENSE file applies to all parts of the project except the addons/ExpHeap subdirectory
+## Code of conduct
+Read the [code of conduct](CODE_OF_CONDUCT.md) for rules in engaging with this project.
+
+## [License](LICENSE)
+This project is licensed under the [2-Clause BSD License](LICENSE.BSD2) in LICENSE.BSD2, as well as under the [custom license](LICENSE.TDM) in LICENSE.TDM.
+
+The 2 licenses named above do not apply to the addons/ExpHeap subdirectory, it is individually licensed under the [GNU GENERAL PUBLIC LICENSE Version 2](addons/ExpHeap/LICENSE) in addons/ExpHeap/LICENSE.

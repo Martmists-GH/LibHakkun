@@ -78,30 +78,26 @@ namespace hk {
             hk_alwaysinline constexpr ConstIterator begin() const { return { getDataConst() }; }
             hk_alwaysinline constexpr ConstIterator end() const { return { getDataConst() + getSize() }; }
 
-            hk_alwaysinline constexpr Span<const T> slice(::size offset, ::size amount = 0) const {
+            hk_alwaysinline constexpr Span<const T> slice(::size offset, ::size amount = 0, diag::SourceLocation loc = diag::SourceLocation::current()) const {
                 if (amount == 0)
                     amount = getSize() - offset;
-                HK_ABORT_UNLESS(amount <= getSize() - offset, "%s<%s>::slice(%zu, %zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), offset, amount, getSize());
+                HK_ABORT_UNLESS_WITH_LOCATION(loc, amount <= getSize() - offset, "%s<%s>::slice(%zu, %zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), offset, amount, getSize());
                 return Span<const T>(getDataConst() + offset, amount);
             }
 
-            hk_alwaysinline constexpr Span<const T> operator[](::size offset, ::size amount) const {
-                return slice(offset, amount);
+            hk_alwaysinline constexpr Span<const T> operator[](::size offset, ::size amount, diag::SourceLocation loc = diag::SourceLocation::current()) const {
+                return slice(offset, amount, loc);
             }
 
             hk_alwaysinline constexpr operator Span<const T>() const { return Span<const T>(getDataConst(), getSize()); }
 
-            constexpr const T& operator[](::size index) const {
-                if not consteval {
-                    HK_ABORT_UNLESS(index < getSize(), "%s<%s>::operator[%zu]: out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
-                }
+            constexpr const T& operator[](::size index, diag::SourceLocation loc = diag::SourceLocation::current()) const {
+                HK_ABORT_UNLESS_WITH_LOCATION(loc, index < getSize(), "%s<%s>::operator[%zu]: out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
                 return getDataConst()[index];
             }
 
-            constexpr const T& at(::size index) const {
-                if not consteval {
-                    HK_ABORT_UNLESS(index < getSize(), "%s<%s>::at(%zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
-                }
+            constexpr const T& at(::size index, diag::SourceLocation loc = diag::SourceLocation::current()) const {
+                HK_ABORT_UNLESS_WITH_LOCATION(loc, index < getSize(), "%s<%s>::at(%zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
                 return getDataConst()[index];
             }
 
@@ -113,13 +109,13 @@ namespace hk {
                     0, getSize() - 1, searchValue, findBetween);
             }
 
-            constexpr const T& first() const {
-                HK_ABORT_UNLESS(!empty(), "%s<%s>::first(): empty", util::getTypeName<Storage>(), util::getTypeName<T>());
+            constexpr const T& first(diag::SourceLocation loc = diag::SourceLocation::current()) const {
+                HK_ABORT_UNLESS_WITH_LOCATION(loc, !empty(), "%s<%s>::first(): empty", util::getTypeName<Storage>(), util::getTypeName<T>());
                 return getDataConst()[0];
             }
 
-            constexpr const T& last() const {
-                HK_ABORT_UNLESS(!empty(), "%s<%s>::last(): empty", util::getTypeName<Storage>(), util::getTypeName<T>());
+            constexpr const T& last(diag::SourceLocation loc = diag::SourceLocation::current()) const {
+                HK_ABORT_UNLESS_WITH_LOCATION(loc, !empty(), "%s<%s>::last(): empty", util::getTypeName<Storage>(), util::getTypeName<T>());
                 return getDataConst()[getSize() - 1];
             }
 
@@ -129,6 +125,17 @@ namespace hk {
                     func(at(i));
             }
 
+            template <typename = void>
+                requires(util::ctIsAddable<T>)
+            constexpr auto sum() const {
+                using Sum = util::tSum<T>;
+                Sum sum = Sum(0);
+
+                forEach([&](const T& v) { sum += v; });
+
+                return sum;
+            }
+
             constexpr void copy(MutableType* out, ::size max = -1) const {
                 util::copy(out, getDataConst(), util::min(max, getSize()));
             }
@@ -136,6 +143,22 @@ namespace hk {
             template <::size N>
             constexpr void copy(MutableType (&out)[N]) const {
                 copy(out, N);
+            }
+
+            constexpr bool includes(const T& value) const {
+                for (const T& cmp : *this)
+                    if (value == cmp)
+                        return true;
+                return false;
+            }
+
+            constexpr ::size findIndex(const T& value) const {
+                for (::size i = 0; i < getSize(); i++) {
+                    const T* cur = getDataConst() + i;
+                    if (*cur == value)
+                        return i;
+                }
+                return -1;
             }
 
         protected:
@@ -155,26 +178,26 @@ namespace hk {
         hk_alwaysinline constexpr operator Span<T>() { return Span<T>(getData(), getSize()); }
 
         using Super::operator[];
-        constexpr T& operator[](::size index) {
-            HK_ABORT_UNLESS(index < getSize(), "%s<%s>::operator[%zu]: out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
+        constexpr T& operator[](::size index, diag::SourceLocation loc = diag::SourceLocation::current()) {
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, index < getSize(), "%s<%s>::operator[%zu]: out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
             return getData()[index];
         }
 
         using Super::at;
-        constexpr T& at(::size index) {
-            HK_ABORT_UNLESS(index < getSize(), "%s<%s>::at(%zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
+        constexpr T& at(::size index, diag::SourceLocation loc = diag::SourceLocation::current()) {
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, index < getSize(), "%s<%s>::at(%zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
             return getData()[index];
         }
 
-        constexpr T& set(::size index, const T& value) {
-            HK_ABORT_UNLESS(index < getSize(), "%s<%s>::set(%zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
+        constexpr T& set(::size index, const T& value, diag::SourceLocation loc = diag::SourceLocation::current()) {
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, index < getSize(), "%s<%s>::set(%zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
             T* dest = getData() + index;
             dest->~T();
             return *construct_at(dest, value);
         }
 
-        constexpr T& set(::size index, T&& value) {
-            HK_ABORT_UNLESS(index < getSize(), "%s<%s>::set(%zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
+        constexpr T& set(::size index, T&& value, diag::SourceLocation loc = diag::SourceLocation::current()) {
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, index < getSize(), "%s<%s>::set(%zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), index, getSize());
             T* dest = getData() + index;
             dest->~T();
             return *construct_at(dest, forward<T>(value));
@@ -227,10 +250,10 @@ namespace hk {
         constexpr Iterator end() { return { getData() + getSize() }; }
 
         using Super::slice;
-        hk_alwaysinline constexpr Span<T> slice(::size offset, ::size amount = 0) {
+        hk_alwaysinline constexpr Span<T> slice(::size offset, ::size amount = 0, diag::SourceLocation loc = diag::SourceLocation::current()) {
             if (amount == 0)
                 amount = getSize() - offset;
-            HK_ABORT_UNLESS(amount <= getSize() - offset, "%s<%s>::slice(%zu, %zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), offset, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, amount <= getSize() - offset, "%s<%s>::slice(%zu, %zu): out of range (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), offset, amount, getSize());
             return Span<T>(getData() + offset, amount);
         }
 
@@ -241,14 +264,14 @@ namespace hk {
         using Super::empty;
 
         using Super::first;
-        constexpr T& first() {
-            HK_ABORT_UNLESS(!empty(), "%s<%s>::first(): empty", util::getTypeName<Storage>(), util::getTypeName<T>());
+        constexpr T& first(diag::SourceLocation loc = diag::SourceLocation::current()) {
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, !empty(), "%s<%s>::first(): empty", util::getTypeName<Storage>(), util::getTypeName<T>());
             return at(0);
         }
 
         using Super::last;
-        constexpr T& last() {
-            HK_ABORT_UNLESS(!empty(), "%s<%s>::last(): empty", util::getTypeName<Storage>(), util::getTypeName<T>());
+        constexpr T& last(diag::SourceLocation loc = diag::SourceLocation::current()) {
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, !empty(), "%s<%s>::last(): empty", util::getTypeName<Storage>(), util::getTypeName<T>());
             return at(getSize() - 1);
         }
 
@@ -258,24 +281,26 @@ namespace hk {
                 func(at(i));
         }
 
-        constexpr void sort() {
-            std::sort(getData(), getData() + getSize());
+        constexpr auto sort(this auto&& self) {
+            std::sort(self.getData(), self.getData() + self.getSize());
+            return self;
         }
 
         template <typename Compare>
-        constexpr void sort(Compare comp) {
-            std::sort(getData(), getData() + getSize(), comp);
+        constexpr auto sort(this auto&& self, Compare comp) {
+            std::sort(self.getData(), self.getData() + self.getSize(), comp);
+            return self;
         }
 
         constexpr void reverse() {
             util::reverseMove(getData(), getSize());
         }
 
-        constexpr void fill(size dstIdx, size amount, const T& value = T()) {
+        constexpr void fill(size dstIdx, size amount, const T& value = T(), diag::SourceLocation loc = diag::SourceLocation::current()) {
             if (amount == 0)
                 return;
-            HK_ABORT_UNLESS(dstIdx < getSize(), "%s<%s>::fill(%zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, amount, getSize());
-            HK_ABORT_UNLESS(dstIdx + (amount - 1) < getSize(), "%s<%s>::fill(%zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, dstIdx < getSize(), "%s<%s>::fill(%zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, dstIdx + (amount - 1) < getSize(), "%s<%s>::fill(%zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, amount, getSize());
 
             util::fill(getData() + dstIdx, amount, value);
         }
@@ -285,30 +310,35 @@ namespace hk {
         }
 
         using Super::copy;
-        constexpr void copy(size dstIdx, size srcIdx, size amount) {
+        constexpr void copy(size dstIdx, size srcIdx, size amount, diag::SourceLocation loc = diag::SourceLocation::current()) {
             if (dstIdx == srcIdx or amount == 0)
                 return;
 
-            HK_ABORT_UNLESS(dstIdx < getSize(), "%s<%s>::copy(%zu, %zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
-            HK_ABORT_UNLESS(srcIdx < getSize(), "%s<%s>::copy(%zu, %zu, %zu): source out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
-            HK_ABORT_UNLESS(dstIdx + (amount - 1) < getSize(), "%s<%s>::copy(%zu, %zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
-            HK_ABORT_UNLESS(srcIdx + (amount - 1) < getSize(), "%s<%s>::copy(%zu, %zu, %zu): source out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, dstIdx < getSize(), "%s<%s>::copy(%zu, %zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, srcIdx < getSize(), "%s<%s>::copy(%zu, %zu, %zu): source out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, dstIdx + (amount - 1) < getSize(), "%s<%s>::copy(%zu, %zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, srcIdx + (amount - 1) < getSize(), "%s<%s>::copy(%zu, %zu, %zu): source out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
 
             util::copyOverlapping(getData() + dstIdx, getData() + srcIdx, amount);
+        }
+
+        template <typename L>
+        constexpr void transform(L&& func) {
+            util::transform(getData(), getSize(), forward<L>(func));
         }
 
     protected:
         using Super::getData;
         using Super::getSize;
 
-        constexpr void move(size dstIdx, size srcIdx, size amount) {
+        constexpr void move(size dstIdx, size srcIdx, size amount, diag::SourceLocation loc = diag::SourceLocation::current()) {
             if (dstIdx == srcIdx or amount == 0)
                 return;
 
-            HK_ABORT_UNLESS(dstIdx < getSize(), "%s<%s>::move(%zu, %zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
-            HK_ABORT_UNLESS(srcIdx < getSize(), "%s<%s>::move(%zu, %zu, %zu): source out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
-            HK_ABORT_UNLESS(dstIdx + (amount - 1) < getSize(), "%s<%s>::move(%zu, %zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
-            HK_ABORT_UNLESS(srcIdx + (amount - 1) < getSize(), "%s<%s>::move(%zu, %zu, %zu): source out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, dstIdx < getSize(), "%s<%s>::move(%zu, %zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, srcIdx < getSize(), "%s<%s>::move(%zu, %zu, %zu): source out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, dstIdx + (amount - 1) < getSize(), "%s<%s>::move(%zu, %zu, %zu): destination out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
+            HK_ABORT_UNLESS_WITH_LOCATION(loc, srcIdx + (amount - 1) < getSize(), "%s<%s>::move(%zu, %zu, %zu): source out of bounds (size: %zu)", util::getTypeName<Storage>(), util::getTypeName<T>(), dstIdx, srcIdx, amount, getSize());
 
             util::constructMoveOverlapping<true>(getData() + dstIdx, getData() + srcIdx, amount);
         }
@@ -391,6 +421,9 @@ namespace hk {
         constexpr SpanOperationsWithBufferPointer(const std::span<const T>& other) = delete;
         constexpr SpanOperationsWithBufferPointer(const std::span<T>& other)
             : Super(other.data(), other.size()) { }
+
+        constexpr SpanOperationsWithBufferPointer(std::initializer_list<T> data)
+            : Super(data.begin(), data.size()) { }
     };
 
     template <typename T, typename Storage>
@@ -408,6 +441,9 @@ namespace hk {
             : Super(other.data(), other.size()) { }
         constexpr SpanOperationsWithBufferPointer(const std::span<T>& other)
             : Super(other.data(), other.size()) { }
+
+        constexpr SpanOperationsWithBufferPointer(std::initializer_list<T> data)
+            : Super(data.begin(), data.size()) { }
     };
 
 #define HK_SPANOPERATIONSWITHBUFFERPOINTER_DEDUCTION_GUIDE(TYPE, DESIRED)         \
@@ -415,7 +451,11 @@ namespace hk {
     template <typename T>                                                         \
     TYPE(const ::std::span<T>&)->DESIRED;                                         \
     template <typename T>                                                         \
-    TYPE(const ::std::span<const T>&)->DESIRED
+    TYPE(const ::std::span<const T>&)->DESIRED;                                   \
+    template <typename T>                                                         \
+    Span(const TYPE<T>&) -> Span<T>;                                              \
+    template <typename T>                                                         \
+    TYPE(std::initializer_list<T>)->DESIRED
 
     namespace detail {
 
@@ -491,11 +531,12 @@ namespace hk {
             return *this;
         }
 
+        using Super::setCopy;
+        using Super::setMove;
+
     protected:
         using Super::getData;
         using Super::getSize;
-        using Super::setCopy;
-        using Super::setMove;
     };
 
 #define HK_SPANOPERATIONSCOPYABLE_DEDUCTION_GUIDE(TYPE, DESIRED) \
