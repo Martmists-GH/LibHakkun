@@ -1,8 +1,6 @@
 #include "hk/diag/diag.h"
-#include "hk/container/FixedString.h"
 #include "hk/container/Span.h"
-#include "hk/util/Algorithm.h"
-#include "hk/util/Tuple.h"
+#include "hk/util/Format.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -56,15 +54,9 @@ namespace hk::diag {
                     logLine("\tReturn[%02d]: %016zX (%s + 0x%zx)", level, address, module->getModuleName(), offset);
 
                 else {
-                    const u8* d = module->getBuildId();
-
-                    static_assert(ro::cBuildIdSize == 0x10);
-                    logLine("\tReturn[%02d]: %016zX ([%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x] + 0x%zx)", level, address,
-                        d[0], d[1], d[2], d[3],
-                        d[4], d[5], d[6], d[7],
-                        d[8], d[9], d[10], d[11],
-                        d[12], d[13], d[14], d[15],
-                        offset);
+                    char buildIdBuffer[ro::cBuildIdMaxSize * 2 + sizeof('\0')];
+                    if (util::formatBytesHex<ro::cBuildIdMaxSize>(buildIdBuffer, module->getBuildId()).succeeded())
+                        logLine("\tReturn[%02d]: %016zX ([%s] + 0x%zx)", level, address, buildIdBuffer, offset);
                 }
             } else
                 logLine("\tReturn[%02d]: %016zX", level, address);

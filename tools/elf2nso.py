@@ -14,6 +14,19 @@ def fatal(msg):
     print(msg)
     sys.exit(1)
 
+def readBuildId(elf: ELFFile) -> bytes:
+    section = elf.get_section_by_name('.note.gnu.build-id')
+    if section is None:
+        print("Warning: .note.gnu.build-id is missing.")
+        return '\0' * 32
+
+    data = section.data()
+
+    namesz, descsz, _type = struct.unpack_from('III', data, 0)
+
+    descOffset = 4*3 + namesz
+
+    return data[descOffset:descOffset + descsz] + b'\0' * (32 - descsz)
 
 def main(argc, argv):
     # Check arguments
@@ -68,6 +81,8 @@ def main(argc, argv):
     header.module_file_size = 1
     out.seek(header.size, 0)
     out.write(struct.pack('B', 0))
+
+    header.build_id = readBuildId(elf)
 
     # text segment
     header.text_segment.file_offset = out.tell()

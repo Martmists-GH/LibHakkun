@@ -35,7 +35,7 @@ namespace hk::sail {
                 versions++;
 
                 struct {
-                    u8 data[ro::cBuildIdSize];
+                    u8 data[ro::cBuildIdMaxSize];
                     char name[8];
                 }* buildIds { decltype(buildIds)(versions) };
 
@@ -51,13 +51,13 @@ namespace hk::sail {
                     if (moduleIndex == moduleIndexOverride)
                         gModules[i] = module;
 
-                    const u8* curBuildId = module->getBuildId();
+                    Span<const u8> curBuildId = module->getBuildId();
 
-                    if (curBuildId == nullptr)
+                    if (curBuildId.data() == nullptr)
                         continue;
 
                     for (int versionIndex = 0; versionIndex < numVersions; versionIndex++) {
-                        if (__builtin_memcmp(buildIds[versionIndex].data, curBuildId, ro::cBuildIdSize) == 0) {
+                        if (__builtin_memcmp(buildIds[versionIndex].data, curBuildId.data(), curBuildId.size()) == 0) {
                             constexpr size cNameSize = sizeof(buildIds[versionIndex].name);
 
                             module->mVersionIndex = versionIndex;

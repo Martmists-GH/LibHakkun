@@ -7,7 +7,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/module_config.cmake)
 set(CMAKE_EXECUTABLE_SUFFIX ".nss")
 set(ROOTDIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-target_link_options(${PROJECT_NAME} PRIVATE -T${MISC_LINKER_SCRIPT})
+target_link_options(${PROJECT_NAME} PRIVATE -T${MISC_LINKER_SCRIPT} -Wl,--build-id=md5)
 
 apply_config(${PROJECT_NAME})
 

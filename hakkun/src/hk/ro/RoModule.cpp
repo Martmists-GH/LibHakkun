@@ -1,6 +1,7 @@
 #include "hk/ro/RoModule.h"
 #include "hk/diag/diag.h"
 #include "hk/hook/MapUtil.h"
+#include "hk/ro/RoUtil.h"
 #include "hk/ro/results.h"
 #include "hk/svc/api.h"
 #include "hk/svc/types.h"
@@ -57,12 +58,16 @@ namespace hk::ro {
     }
 
     Result RoModule::findBuildId() {
-        constexpr char sGnuHashMagic[] = { 'G', 'N', 'U', '\0' };
+        constexpr char cGnuHashMagic[] = { 'G', 'N', 'U', '\0' };
+
         ptr rodataEnd = rodata().end();
         for (ptr search = rodataEnd; search >= rodataEnd - hk::cPageSize * 2; search--) {
-            if (__builtin_memcmp((void*)search, sGnuHashMagic, sizeof(sGnuHashMagic)) == 0) {
-                const u8* buildId = (const u8*)(search + sizeof(sGnuHashMagic));
-                mBuildId = buildId;
+            if (__builtin_memcmp((void*)search, cGnuHashMagic, sizeof(cGnuHashMagic)) == 0) {
+                const u8* buildId = (const u8*)(search + sizeof(cGnuHashMagic));
+                const u32 buildIdSize = *cast<const u32*>(search - 8);
+
+                HK_UNLESS(buildIdSize <= cBuildIdMaxSize, ResultInvalidSize());
+                mBuildId = Span(buildId, buildIdSize);
                 return ResultSuccess();
             }
         }
