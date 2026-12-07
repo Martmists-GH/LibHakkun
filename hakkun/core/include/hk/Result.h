@@ -395,12 +395,17 @@ namespace hk {
  * @brief Return a Result expression if CONDITION is false.
  * Function must return Result.
  */
-#define HK_UNLESS(CONDITION, RESULT)                           \
-    {                                                          \
-        const bool _condition_temp = (CONDITION);              \
-        const ::hk::Result _result_temp = MAKE_RESULT(RESULT); \
-        if (_condition_temp == false)                          \
-            return _result_temp;                               \
-    }
+#define HK_UNLESS(CONDITION, RESULT)                                 \
+    do {                                                             \
+        const bool _condition_temp = (CONDITION);                    \
+        const ::hk::Result _result_temp = MAKE_RESULT(RESULT);       \
+        if (_condition_temp == false) {                              \
+            if (_result_temp.failed()) {                             \
+                using namespace ::hk::detail::DefaultFailedByResult; \
+                _FailedByResult = true;                              \
+            }                                                        \
+            return _result_temp;                                     \
+        }                                                            \
+    } while (false)
 
 } // namespace hk
