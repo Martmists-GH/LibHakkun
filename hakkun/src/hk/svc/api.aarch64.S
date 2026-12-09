@@ -131,6 +131,14 @@ SVC_BEGIN _ZN2hk3svc29SendSyncRequestWithUserBufferEmmNS_6HandleE
   ret
 SVC_END
 
+SVC_BEGIN svcGetProcessId
+	str x0, [sp, #-16]!
+	svc 0x24
+	ldr x2, [sp], #16
+	str x1, [x2]
+	ret
+SVC_END
+
 SVC_BEGIN _ZN2hk3svc5BreakENS0_11BreakReasonEPvm
 	svc 0x26
 	ret

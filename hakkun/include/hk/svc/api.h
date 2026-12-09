@@ -33,6 +33,7 @@ namespace hk::svc {
     ResultNN SendSyncRequestLight(Handle sessionHandle, u8 data[28]);
     ResultNN SendSyncRequest(Handle sessionHandle);
     ResultNN SendSyncRequestWithUserBuffer(ptr buffer, size bufferSize, Handle sessionHandle);
+    ResultNN GetProcessId(u64* outPid, Handle process);
     hk_noreturn ResultNN Break(BreakReason reason, void* arg, size argSize);
     ResultNN OutputDebugString(const char* str, size_t len);
     hk_noreturn void ReturnFromException(Result result);
@@ -97,6 +98,14 @@ namespace hk::svc {
 
     inline hk_alwaysinline ResultNN SendSyncRequestWithUserBuffer(Span<u8> userBuffer, Handle sessionHandle) {
         return SendSyncRequestWithUserBuffer(ptr(userBuffer.data()), userBuffer.size_bytes(), sessionHandle);
+    }
+
+    inline hk_alwaysinline ValueOrResult<u64> GetProcessId(Handle process) {
+        u64 pid;
+
+        HK_TRY(GetProcessId(process));
+
+        return pid;
     }
 
     inline hk_alwaysinline ValueOrResult<s32> WaitSynchronization(const Handle* handles, s32 numHandles, s64 timeout) {
