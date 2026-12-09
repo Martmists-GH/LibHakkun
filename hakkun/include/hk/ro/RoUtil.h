@@ -31,6 +31,7 @@ namespace hk::ro {
 
     struct RoUtil {
         static void initModuleList();
+        static Result mapModulesRw(Handle curProcess);
     };
 
     template <typename Func, typename QueryFunc>

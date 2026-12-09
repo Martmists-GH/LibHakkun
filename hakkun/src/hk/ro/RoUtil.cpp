@@ -47,7 +47,6 @@ namespace hk::ro {
             HK_ABORT_UNLESS_R(rc);
 
             HK_ABORT_UNLESS_R(module.findRanges());
-            HK_ABORT_UNLESS_R(module.mapRw());
             module.findBuildId();
 
             {
@@ -74,6 +73,20 @@ namespace hk::ro {
         }
 
         HK_ASSERT(sSelfModuleIdx != -1);
+
+        /* Try mapping with handle from Mesosphère at first. */
+        HK_DUMP(svc::getProcessHandleMesosphere()).map([](Handle curProcess) {
+            mapModulesRw(curProcess);
+        });
+    }
+
+    Result RoUtil::mapModulesRw(Handle curProcess) {
+        for (int i = 0; i < sNumModules; i++) {
+            auto& module = sModules[i];
+            HK_TRY(module.mapRw(curProcess));
+        }
+
+        return ResultSuccess();
     }
 
     hk_alwaysinline size getNumModules() { return sNumModules; }

@@ -68,7 +68,7 @@ namespace hk::ro {
 #endif
 
         Result findRanges();
-        Result mapRw();
+        Result mapRw(Handle curProcess);
         Result findBuildId();
 
         Result writeRo(ptr offset, const void* source, size writeSize) const;

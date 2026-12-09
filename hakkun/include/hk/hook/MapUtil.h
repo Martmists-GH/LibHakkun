@@ -6,6 +6,6 @@ namespace hk::hook {
 
     ptr findAslr(size searchSize);
     ptr findStack(size searchSize);
-    ValueOrResult<ptr> mapRoToRw(ptr addr, size mapSize);
+    ValueOrResult<ptr> mapRoToRw(Handle curProcess, ptr addr, size mapSize);
 
 } // namespace hk::hook

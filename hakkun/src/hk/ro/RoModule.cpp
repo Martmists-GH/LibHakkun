@@ -45,13 +45,13 @@ namespace hk::ro {
         return ResultSuccess();
     }
 
-    Result RoModule::mapRw() {
+    Result RoModule::mapRw(Handle curProcess) {
         HK_UNLESS(mTextRwMapping.start() == 0, ResultAlreadyMapped());
         HK_UNLESS(mRodataRwMapping.start() == 0, ResultAlreadyMapped());
 
-        ptr rw = HK_TRY(hook::mapRoToRw(mTextRange.start(), mTextRange.size()));
+        ptr rw = HK_TRY(hook::mapRoToRw(curProcess, mTextRange.start(), mTextRange.size()));
         mTextRwMapping = { rw, mTextRange.size() };
-        rw = HK_TRY(hook::mapRoToRw(mRodataRange.start(), mRodataRange.size()));
+        rw = HK_TRY(hook::mapRoToRw(curProcess, mRodataRange.start(), mRodataRange.size()));
         mRodataRwMapping = { rw, mRodataRange.size() };
 
         return ResultSuccess();
