@@ -372,6 +372,23 @@ namespace hk {
     })
 
 /**
+ * @brief Return expression if Result within expression is successful.
+ * Function must return type convertible to Result.
+ */
+#define HK_DO(VALUE, ...)                                                                                                                      \
+    do {                                                                                                                                       \
+        constexpr static u16 _column = ::hk::diag::SourceLocation::current().column() - __builtin_strlen(#VALUE __VA_OPT__(",") #__VA_ARGS__); \
+                                                                                                                                               \
+        auto&& _value_temp = VALUE __VA_OPT__(, ) __VA_ARGS__;                                                                                 \
+        using _ValueT = ::hk::util::tRemoveReference<decltype(_value_temp)>;                                                                   \
+        using _ResultT = ::hk::detail::TryResultType<_ValueT>::Type;                                                                           \
+                                                                                                                                               \
+        const _ResultT _result_temp = _ResultT(_value_temp);                                                                                   \
+        if (_result_temp.succeeded())                                                                                                          \
+            return _value_temp;                                                                                                                \
+    } while (false)
+
+/**
  * @brief Return if Result within expression is unsuccessful.
  * Function must return Result.
  */
