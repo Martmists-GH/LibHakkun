@@ -6,6 +6,10 @@
 #include "hk/svc/api.h"
 #include "hk/svc/types.h"
 
+#if HK_ADDON_Chicken
+#include "hk/hook/detail/WriteRoUtil.h"
+#endif
+
 namespace hk::ro {
 
     Result RoModule::findRanges() {
@@ -78,17 +82,23 @@ namespace hk::ro {
     static RoWriteCallback sRoWriteCallback = nullptr;
 
     Result RoModule::writeRo(ptr offset, const void* source, size writeSize) const {
-        HK_UNLESS(mTextRwMapping.start() != 0, ResultNotMapped());
-        HK_UNLESS(mRodataRwMapping.start() != 0, ResultNotMapped());
-
-        ptr roPtr = mTextRange.start() + offset;
+        const ptr roPtr = mTextRange.start() + offset;
 
         HK_UNLESS(roPtr >= mTextRange.start(), ResultOutOfRange());
         HK_UNLESS(roPtr + writeSize <= mRodataRange.end(), ResultOutOfRange());
 
-        bool isText = !(roPtr >= mRodataRange.start());
+        HK_UNLESS(__builtin_memcmp(cast<const void*>(roPtr), source, writeSize) != 0, ResultSuccess());
 
-        ptr rwPtr = isText ? ptr(mTextRwMapping.start() + offset) : ptr(mRodataRwMapping.start() + offset - mTextRange.size());
+#if HK_ADDON_Chicken
+        HK_DO(hook::detail::writeRoByChicken(roPtr, Span(source, writeSize)));
+#endif
+
+        HK_UNLESS(mTextRwMapping.start() != 0, ResultNotMapped());
+        HK_UNLESS(mRodataRwMapping.start() != 0, ResultNotMapped());
+
+        const bool isText = !(roPtr >= mRodataRange.start());
+
+        const ptr rwPtr = isText ? ptr(mTextRwMapping.start() + offset) : ptr(mRodataRwMapping.start() + offset - mTextRange.size());
 
         if (sRoWriteCallback)
             sRoWriteCallback(this, offset, source, writeSize);
