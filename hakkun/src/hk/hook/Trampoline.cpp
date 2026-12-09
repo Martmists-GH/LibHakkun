@@ -1,9 +1,6 @@
 #include "hk/hook/Trampoline.h"
-#include "hk/container/Array.h"
-#include "hk/container/FixedVec.h"
 #include "hk/container/VecSpan.h"
 #include "hk/diag/diag.h"
-#include "hk/hook/MapUtil.h"
 #include "hk/prim/iterator/WithIndex.h"
 
 #if __aarch64__
@@ -45,8 +42,6 @@ namespace hk::hook {
 
     namespace detail {
 
-        const ptr cTrampolineRwMap = ([]() -> ptr { return HK_UNWRAP(mapRoToRw(cTrampolinesBeginRx, cTrampolinePoolSize)); })();
-
         size makeTrampolineBackup(
             Span<const Instr> orig,
             ptr origAddr,
@@ -67,7 +62,7 @@ namespace hk::hook {
 #else
 #if HK_HOOK_TRAMPOLINE_LEVEL == 0
                 out.add(makeB(trampolineRx + out.size() * sizeof(Instr), origReturnAddr));
-#else 
+#else
                 out.add(Instr(0xe51ff004)); // ldr pc,[pc,#-0x4]
                 out.add(origReturnAddr);
 #endif
@@ -76,8 +71,6 @@ namespace hk::hook {
 
             const auto calcRxAddr = [&](size idx) -> ptr { return trampolineRx + idx * sizeof(Instr); };
             const auto calcCurRxAddr = [&]() -> ptr { return calcRxAddr(out.size()); };
-
-            defer { svc::clearCache(trampolineRx, sizeof(Instr) * out.size()); };
 
             bool skipReturn = false;
 

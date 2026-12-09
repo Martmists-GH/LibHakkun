@@ -3,9 +3,7 @@
 #include "hk/container/VecSpan.h"
 #include "hk/hook/InstrUtil.h"
 #include "hk/hook/Replace.h"
-#include "hk/hook/a64/Assembler.h"
 #include "hk/svc/api.h"
-#include "hk/util/PoolAllocator.h"
 
 namespace hk::hook {
 
@@ -17,7 +15,6 @@ namespace hk::hook {
         static const ptr cTrampolinesBeginRx = ptr(&__static_trampolines_begin__);
         static const ptr cTrampolinesEndRx = ptr(&__static_trampolines_end__);
         static const size cTrampolinePoolSize = cTrampolinesEndRx - cTrampolinesBeginRx;
-        const extern size cTrampolineRwMap;
 
         size makeTrampolineBackup(Span<const Instr> orig, ptr origAddr, ptr origReturnAddr, VecSpan<Instr> out, ptr trampolineRx);
 
@@ -25,14 +22,25 @@ namespace hk::hook {
         struct TrampolineBackupBase {
             Instr instrs[MaxNumInstrs] { 0 };
 
-            void make(Span<const Instr> orig, ptr origAddr, ptr origReturnAddr) { makeTrampolineBackup(orig, origAddr, origReturnAddr, this->instrs, getRx()); }
-            void clear() {
-                util::fill(this->instrs, MaxNumInstrs, Instr(0));
-                svc::clearCache(getRx(), sizeof(*this));
+            void make(Span<const Instr> orig, ptr origAddr, ptr origReturnAddr)
+                const /* const to prevent writing to the Rx pointer, not actually const */
+            {
+                Instr instrs[MaxNumInstrs];
+                size backupSize = makeTrampolineBackup(orig, origAddr, origReturnAddr, instrs, getRx());
+
+                ro::getSelfModule()->writeRo(getOffset(), instrs, backupSize * sizeof(Instr));
             }
 
-            ptr getRx() const { return cTrampolinesBeginRx + (ptr(this) - cTrampolineRwMap); }
-            TrampolineBackupBase* getRw() const { return cast<TrampolineBackupBase*>(cTrampolineRwMap + (ptr(this) - cTrampolinesBeginRx)); }
+            void clear()
+                const /* const to prevent writing to the Rx pointer, not actually const */
+            {
+                Instr instrs[MaxNumInstrs] { 0 };
+                util::fill(instrs, MaxNumInstrs, Instr(0));
+                ro::getSelfModule()->writeRo(getOffset(), instrs, MaxNumInstrs * sizeof(Instr));
+            }
+
+            ptr getRx() const { return ptr(this); }
+            ptr getOffset() const { return getRx() - ro::getSelfModule()->range().start(); }
         } __attribute__((packed));
 
         /**
@@ -158,7 +166,7 @@ namespace hk::hook {
         Trampoline(const L& func) { }
 
         hk_alwaysinline Result installAtOffset(const ro::RoModule* module, ptr offset) {
-            return installAtOffset(module, offset, ptr(detail::TrampolineFunc<L>::invoke), detail::TrampolineStaticBackup<L>::orig.getRw());
+            return installAtOffset(module, offset, ptr(detail::TrampolineFunc<L>::invoke), &detail::TrampolineStaticBackup<L>::orig);
         }
     };
 
@@ -192,7 +200,7 @@ namespace hk::hook {
 
         const FuncPtr mFunc;
 
-        detail::TrampolineBackup* getBackup() { return cast<detail::TrampolineBackup*>(orig)->getRw(); }
+        detail::TrampolineBackup* getBackup() { return cast<detail::TrampolineBackup*>(orig); }
 
     public:
         const FuncPtr orig;

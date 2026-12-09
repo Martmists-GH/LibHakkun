@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hk/container/Span.h"
 #include "hk/types.h"
 #include "hk/util/hash.h"
 #include "rtld/RoModule.h"
@@ -40,7 +41,7 @@ namespace hk::ro {
         Range mTextRwMapping;
         Range mRodataRwMapping;
 
-        const u8* mBuildId = nullptr;
+        Span<const u8> mBuildId;
 
 #ifndef HK_DISABLE_SAIL
         int mVersionIndex = -1;
@@ -56,7 +57,7 @@ namespace hk::ro {
         Range rodata() const { return mRodataRange; }
         Range data() const { return mDataRange; }
 
-        const u8* getBuildId() const { return mBuildId; }
+        Span<const u8> getBuildId() const { return mBuildId; }
 
 #ifndef HK_DISABLE_SAIL
         int getVersionIndex() const { return mVersionIndex; }
@@ -67,7 +68,7 @@ namespace hk::ro {
 #endif
 
         Result findRanges();
-        Result mapRw();
+        Result mapRw(Handle curProcess);
         Result findBuildId();
 
         Result writeRo(ptr offset, const void* source, size writeSize) const;

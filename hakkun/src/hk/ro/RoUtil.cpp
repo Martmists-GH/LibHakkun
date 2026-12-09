@@ -2,8 +2,8 @@
 #include "hk/Result.h"
 #include "hk/diag/diag.h"
 #include "hk/init/module.h"
+#include "hk/util/Format.h"
 #include "rtld/RoModuleList.h"
-#include <algorithm>
 
 namespace nn::ro::detail {
 
@@ -47,7 +47,6 @@ namespace hk::ro {
             HK_ABORT_UNLESS_R(rc);
 
             HK_ABORT_UNLESS_R(module.findRanges());
-            HK_ABORT_UNLESS_R(module.mapRw());
             module.findBuildId();
 
             {
@@ -58,15 +57,10 @@ namespace hk::ro {
 
                 diag::logLine("Module[%d]:", i);
                 diag::logLine("\tName:     %s", module.getModuleName());
-                if (module.getBuildId() != nullptr) {
-                    const u8* d = module.getBuildId();
-
-                    static_assert(cBuildIdSize == 0x10);
-                    diag::logLine("\tBuildId:  %02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x (...)",
-                        d[0], d[1], d[2], d[3],
-                        d[4], d[5], d[6], d[7],
-                        d[8], d[9], d[10], d[11],
-                        d[12], d[13], d[14], d[15]);
+                if (module.getBuildId().data() != nullptr) {
+                    char buildIdBuffer[ro::cBuildIdMaxSize * 2 + sizeof('\0')];
+                    if (util::formatBytesHex<ro::cBuildIdMaxSize>(buildIdBuffer, module.getBuildId()).succeeded())
+                        diag::logLine("\tBuildId:  %s", buildIdBuffer);
                 } else {
                     diag::logLine("\tBuildId:  NotFound");
                 }
@@ -79,6 +73,20 @@ namespace hk::ro {
         }
 
         HK_ASSERT(sSelfModuleIdx != -1);
+
+        /* Try mapping with handle from Mesosphère at first. */
+        HK_DUMP(svc::getProcessHandleMesosphere()).map([](Handle curProcess) {
+            mapModulesRw(curProcess);
+        });
+    }
+
+    Result RoUtil::mapModulesRw(Handle curProcess) {
+        for (int i = 0; i < sNumModules; i++) {
+            auto& module = sModules[i];
+            HK_TRY(module.mapRw(curProcess));
+        }
+
+        return ResultSuccess();
     }
 
     hk_alwaysinline size getNumModules() { return sNumModules; }
@@ -105,17 +113,6 @@ namespace hk::ro {
                 return module;
         }
         return nullptr;
-    }
-
-    Result getModuleBuildIdByIndex(int idx, u8* out) {
-        // assert(idx < sNumModules);
-
-        const u8* buildId = getModuleByIndex(idx)->getBuildId();
-        if (buildId != nullptr) {
-            __builtin_memcpy(out, buildId, cBuildIdSize);
-            return ResultSuccess();
-        }
-        return MAKE_RESULT(ResultGnuHashMissing());
     }
 
     ptr lookupSymbol(const char* symbol) {

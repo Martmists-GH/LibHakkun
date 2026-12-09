@@ -140,7 +140,8 @@ namespace hk {
         constexpr operator T*() { return data(); }
         constexpr operator const T*() const { return data(); }
 
-        const T* cstr() const { return data(); }
+        constexpr const T* cstr() const { return data(); }
+        constexpr size capacity() const { return mCapacity; }
     };
 
     using MutableStringView = MutableStringViewBase<char>;

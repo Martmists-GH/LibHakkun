@@ -1,12 +1,14 @@
 #include "hk/sf/sf.h"
 #include "hk/Result.h"
-#include "hk/diag/diag.h"
 #include "hk/sf/utils.h"
 #include <limits>
 
 namespace hk::sf {
 
     u16 Service::pointerBufferSize() {
+        if (mInvokeVersion == true or mNoPointerSize)
+            return 0;
+
         if (mPointerBufferSize != std::numeric_limits<u16>::max())
             return mPointerBufferSize;
         Request req = Request(nullptr, this, 3);
@@ -27,7 +29,7 @@ namespace hk::sf {
         }
 
         auto request = sf::Request(this, 0);
-        return invoke(cmif::MessageTag::Close, move(request));
+        return invoke(cmif::MessageTag::Release, move(request));
     }
 
 } // namespace hk::sf

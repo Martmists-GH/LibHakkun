@@ -8,7 +8,7 @@ namespace sail {
 
     std::vector<Symbol> parseSymbolFile(std::string data, const std::string& filePath);
 
-    constexpr static size cBuildIdSize = 0x10;
+    constexpr static size cBuildIdSize = 0x20;
     struct BuildId {
         u8 id[cBuildIdSize] { 0 };
     };

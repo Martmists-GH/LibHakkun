@@ -7,7 +7,7 @@ set(SAIL_LIBS
 
 include(config/config.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/watch.cmake)
-set(SAIL_REVISION K)
+set(SAIL_REVISION L)
 
 function (usesail lib)
     if (USE_SAIL)

@@ -14,8 +14,14 @@ namespace hk::pm {
         HK_SINGLETON(ProcessManagerForDebugMonitor);
 
     public:
+        static ValueOrResult<ProcessManagerForDebugMonitor> initialize(sm::ServiceManager& sm) {
+            auto service = HK_TRY(sm.getServiceHandle<"pm:dmnt">());
+
+            return ProcessManagerForDebugMonitor(move(service));
+        }
+
         static ValueOrResult<ProcessManagerForDebugMonitor*> initialize() {
-            auto service = HK_TRY(sm::ServiceManager::instance()->getServiceHandle<"pm:dmnt">());
+            auto service = HK_TRY(HK_UNWRAP(sm::ServiceManager::instance())->getServiceHandle<"pm:dmnt">());
             createInstance(move(service));
             return instance();
         }

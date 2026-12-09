@@ -1,9 +1,14 @@
 #include "hk/ro/RoModule.h"
 #include "hk/diag/diag.h"
 #include "hk/hook/MapUtil.h"
+#include "hk/ro/RoUtil.h"
 #include "hk/ro/results.h"
 #include "hk/svc/api.h"
 #include "hk/svc/types.h"
+
+#if HK_ADDON_Chicken
+#include "hk/hook/detail/WriteRoUtil.h"
+#endif
 
 namespace hk::ro {
 
@@ -44,46 +49,56 @@ namespace hk::ro {
         return ResultSuccess();
     }
 
-    Result RoModule::mapRw() {
+    Result RoModule::mapRw(Handle curProcess) {
         HK_UNLESS(mTextRwMapping.start() == 0, ResultAlreadyMapped());
         HK_UNLESS(mRodataRwMapping.start() == 0, ResultAlreadyMapped());
 
-        ptr rw = HK_TRY(hook::mapRoToRw(mTextRange.start(), mTextRange.size()));
+        ptr rw = HK_TRY(hook::mapRoToRw(curProcess, mTextRange.start(), mTextRange.size()));
         mTextRwMapping = { rw, mTextRange.size() };
-        rw = HK_TRY(hook::mapRoToRw(mRodataRange.start(), mRodataRange.size()));
+        rw = HK_TRY(hook::mapRoToRw(curProcess, mRodataRange.start(), mRodataRange.size()));
         mRodataRwMapping = { rw, mRodataRange.size() };
 
         return ResultSuccess();
     }
 
     Result RoModule::findBuildId() {
-        constexpr char sGnuHashMagic[] = { 'G', 'N', 'U', '\0' };
+        constexpr char cGnuHashMagic[] = { 'G', 'N', 'U', '\0' };
+
         ptr rodataEnd = rodata().end();
         for (ptr search = rodataEnd; search >= rodataEnd - hk::cPageSize * 2; search--) {
-            if (__builtin_memcmp((void*)search, sGnuHashMagic, sizeof(sGnuHashMagic)) == 0) {
-                const u8* buildId = (const u8*)(search + sizeof(sGnuHashMagic));
-                mBuildId = buildId;
+            if (__builtin_memcmp((void*)search, cGnuHashMagic, sizeof(cGnuHashMagic)) == 0) {
+                const u8* buildId = (const u8*)(search + sizeof(cGnuHashMagic));
+                const u32 buildIdSize = *cast<const u32*>(search - 8);
+
+                HK_UNLESS(buildIdSize <= cBuildIdMaxSize, ResultInvalidSize());
+                mBuildId = Span(buildId, buildIdSize);
                 return ResultSuccess();
             }
         }
 
-        return MAKE_RESULT(ResultGnuHashMissing());
+        HK_THROW(ResultGnuHashMissing());
     }
 
     static RoWriteCallback sRoWriteCallback = nullptr;
 
     Result RoModule::writeRo(ptr offset, const void* source, size writeSize) const {
-        HK_UNLESS(mTextRwMapping.start() != 0, ResultNotMapped());
-        HK_UNLESS(mRodataRwMapping.start() != 0, ResultNotMapped());
-
-        ptr roPtr = mTextRange.start() + offset;
+        const ptr roPtr = mTextRange.start() + offset;
 
         HK_UNLESS(roPtr >= mTextRange.start(), ResultOutOfRange());
         HK_UNLESS(roPtr + writeSize <= mRodataRange.end(), ResultOutOfRange());
 
-        bool isText = !(roPtr >= mRodataRange.start());
+        HK_UNLESS(__builtin_memcmp(cast<const void*>(roPtr), source, writeSize) != 0, ResultSuccess());
 
-        ptr rwPtr = isText ? ptr(mTextRwMapping.start() + offset) : ptr(mRodataRwMapping.start() + offset - mTextRange.size());
+#if HK_ADDON_Chicken
+        HK_DO(hook::detail::writeRoByChicken(roPtr, Span(source, writeSize)));
+#endif
+
+        HK_UNLESS(mTextRwMapping.start() != 0, ResultNotMapped());
+        HK_UNLESS(mRodataRwMapping.start() != 0, ResultNotMapped());
+
+        const bool isText = !(roPtr >= mRodataRange.start());
+
+        const ptr rwPtr = isText ? ptr(mTextRwMapping.start() + offset) : ptr(mRodataRwMapping.start() + offset - mTextRange.size());
 
         if (sRoWriteCallback)
             sRoWriteCallback(this, offset, source, writeSize);

@@ -36,15 +36,20 @@ namespace hk::sf {
         // Whether the session handle is owned by the current service.
         // Domain subservices don't own their own handles.
         bool mOwnedHandle;
+        bool mInvokeVersion = false; /* false -> Invoke2Old true -> Invoke2 */
+        bool mNoPointerSize = false;
         // uninitialized when u16 max
         u16 mPointerBufferSize = std::numeric_limits<u16>::max();
+
+        cmif::MessageTag getRequestMessageTag() const { return mInvokeVersion == false ? cmif::MessageTag::Invoke2MethodOld : cmif::MessageTag::Invoke2Method; }
+        cmif::MessageTag getControlMessageTag() const { return mInvokeVersion == false ? cmif::MessageTag::Invoke2ManagerMethodOld : cmif::MessageTag::Invoke2ManagerMethod; }
 
         template <typename ResponseExtractor>
         inline ValueOrResult<typename util::FunctionTraits<ResponseExtractor>::ReturnType> invoke(cmif::MessageTag tag, Request&& request, ResponseExtractor extractor);
         inline Result invoke(cmif::MessageTag tag, Request&& request);
         template <typename ResponseExtractor>
         inline ValueOrResult<typename util::FunctionTraits<ResponseExtractor>::ReturnType> invokeControl(Request&& request, ResponseExtractor extractor) {
-            return invoke(cmif::MessageTag::Control, std::forward<Request>(request), extractor);
+            return invoke(getControlMessageTag(), std::forward<Request>(request), extractor);
         }
 
         static Service domainSubservice(Service* parent, u32 object) {
@@ -64,6 +69,8 @@ namespace hk::sf {
             : mSession(old.mSession)
             , mObject(old.mObject)
             , mOwnedHandle(old.mOwnedHandle)
+            , mInvokeVersion(old.mInvokeVersion)
+            , mNoPointerSize(old.mNoPointerSize)
             , mPointerBufferSize(old.mPointerBufferSize) {
             old.mSession = 0;
             old.mOwnedHandle = false;
@@ -107,6 +114,10 @@ namespace hk::sf {
 
         u16 pointerBufferSize();
 
+        void setInvokeVersionNew() { mInvokeVersion = true; }
+        bool getInvokeVersion() { return mInvokeVersion; }
+        void setNoPointerSize() { mNoPointerSize = true; }
+
         // A service might have many interfaces, and the kernel has a limit on active session handles for a process.
         // Domain objects allow a session to multiplex accesses to interfaces, saving on session handles.
         Result convertToDomain();
@@ -121,10 +132,10 @@ namespace hk::sf {
 
         template <typename ResponseExtractor>
         inline ValueOrResult<typename util::FunctionTraits<ResponseExtractor>::ReturnType> invokeRequest(Request&& request, ResponseExtractor extractor) {
-            return invoke(cmif::MessageTag::Request, std::forward<Request>(request), extractor);
+            return invoke(getRequestMessageTag(), std::forward<Request>(request), extractor);
         }
         inline Result invokeRequest(Request&& request) {
-            return invoke(cmif::MessageTag::Request, std::forward<Request>(request));
+            return invoke(getRequestMessageTag(), std::forward<Request>(request));
         }
     };
 
@@ -170,7 +181,7 @@ namespace hk::sf {
         FixedVec<hipc::Buffer, 8> mHipcExchangeBuffers;
         FixedVec<hipc::ReceiveStatic, 8> mHipcReceiveStatics;
         FixedVec<u16, 8> mHipcOutPointerSizes;
-        Span<const u8> mData = {};
+        Span<const u8> mData = { };
 
         friend class Service;
         // dedicated constructor for cmif::QueryPointerSize

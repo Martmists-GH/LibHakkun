@@ -3,10 +3,7 @@
 #include "hk/ro/ModuleHeader.h"
 #include "hk/ro/RoUtil.h"
 #include "hk/sail/init.h"
-#include "hk/svc/cpu.h"
-#include "hk/svc/types.h"
 #include "rtld/RoModule.h"
-#include "rtld/RoModuleList.h"
 
 #ifdef HK_ADDON_HeapSourceBss
 #include "hk/mem/BssHeap.h"

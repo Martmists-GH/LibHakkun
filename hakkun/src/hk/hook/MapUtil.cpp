@@ -49,14 +49,12 @@ namespace hk::hook {
         return findMap(searchSize, svc::InfoType_StackRegionAddress, svc::InfoType_StackRegionSize);
     }
 
-    ValueOrResult<ptr> mapRoToRw(ptr addr, size mapSize) {
+    ValueOrResult<ptr> mapRoToRw(Handle curProcess, ptr addr, size mapSize) {
         ptr srcAligned = alignDownPage(addr);
         ptrdiff ptrToAlignedDiff = addr - srcAligned;
 
         size uppedSize = alignUpPage(mapSize + ptrToAlignedDiff);
         ptr dest = findAslr(uppedSize);
-
-        Handle curProcess = HK_TRY(svc::getProcessHandleMesosphere());
 
         HK_TRY(svc::MapProcessMemory(dest, curProcess, srcAligned, uppedSize));
 

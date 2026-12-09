@@ -36,9 +36,11 @@ namespace hk::sf::cmif {
     };
 
     enum class MessageTag : u16 {
-        Close = 2,
-        Request = 4,
-        Control = 5,
+        Release = 2,
+        Invoke2MethodOld = 4,
+        Invoke2ManagerMethodOld = 5,
+        Invoke2Method = 6,
+        Invoke2ManagerMethod = 7,
     };
 
     enum class DomainTag : u8 {
