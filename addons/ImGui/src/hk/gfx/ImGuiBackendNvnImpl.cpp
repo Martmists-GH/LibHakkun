@@ -60,8 +60,15 @@ namespace hk::gfx {
         nvn::TexturePool* mPrevTexturePool = nullptr;
         nvn::SamplerPool* mPrevSamplerPool = nullptr;
         nvn::Sync mBuffersSync;
+        util::Vector2f mDisplayResolution = { 1920, 1080 };
 
         bool mInitialized = false;
+
+        util::Vector2f getTargetResolution() const {
+            const auto res = ImGui::GetIO().DisplaySize;
+            return { res.x, res.y };
+        }
+        util::Vector2f calcClipRectMultiplier() const { return mDisplayResolution / getTargetResolution(); }
 
     public:
         void setAllocator(const ImGuiBackendNvn::Allocator& allocator) { mAllocator = allocator; }
@@ -70,6 +77,9 @@ namespace hk::gfx {
         void setPrevSamplerPool(nvn::SamplerPool* pool) { mPrevSamplerPool = pool; }
         nvn::Device* getDevice() { return mDevice; }
         bool isInitialized() { return mInitialized; }
+
+        void setTargetResolution(const util::Vector2f& res) { ImGui::GetIO().DisplaySize = { res.x, res.y }; }
+        void setDisplayResolution(const util::Vector2f& res) { mDisplayResolution = res; }
 
         bool tryInitialize(const ImGuiBackendNvnInitializeArg& arg) {
             if (mInitialized)
@@ -226,6 +236,7 @@ namespace hk::gfx {
             uintptr_t idxGpuAddr = mIdxBuffer.getAddress();
 
             const auto dispSize = ImGui::GetIO().DisplaySize;
+            const util::Vector2f clipMult = calcClipRectMultiplier();
 
             Shader* lastBoundShader = nullptr;
 
@@ -258,8 +269,8 @@ namespace hk::gfx {
                     }
 
                     const ImVec4& clipRec = cmd->ClipRect;
-                    const util::Vector2f min { clipRec.x, clipRec.y };
-                    const util::Vector2f max { clipRec.z, clipRec.w };
+                    const util::Vector2f min = util::Vector2f(clipRec.x, clipRec.y) * clipMult;
+                    const util::Vector2f max = util::Vector2f(clipRec.z, clipRec.w) * clipMult;
                     const util::Vector2f size = max - min;
 
                     cmdBuffer->SetScissor(min.x, min.y, size.x, size.y);

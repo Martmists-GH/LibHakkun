@@ -5,7 +5,7 @@
 
 namespace hk::gfx {
     class ImGuiBackendNvnImpl;
-    constexpr static size cImGuiBackendNvnImplSize = 2232; // This needs to GO
+    constexpr static size cImGuiBackendNvnImplSize = 2240; // This needs to GO
 
     struct ImGuiBackendNvnInitializeArg {
         bool initializeFontAtlas = true;
@@ -41,7 +41,8 @@ namespace hk::gfx {
         void setDevice(void* device /* nvn::Device* */);
         void setPrevTexturePool(void* pool /* nvn::TexturePool* */);
         void setPrevSamplerPool(void* pool /* nvn::SamplerPool* */);
-        void setResolution(const util::Vector2f& res);
+        void setTargetResolution(const util::Vector2f& res);
+        void setDisplayResolution(const util::Vector2f& res);
         void* /* nvn::Device* */ getDevice();
         bool isInitialized();
 

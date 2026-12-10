@@ -35,8 +35,7 @@ namespace hk::gfx {
     void* ImGuiBackendNvn::getDevice() { return get()->getDevice(); }
     bool ImGuiBackendNvn::isInitialized() { return get()->isInitialized(); }
 
-    void ImGuiBackendNvn::setResolution(const util::Vector2f& res) {
-        ImGui::GetIO().DisplaySize = ImVec2(res.x, res.y);
-    }
+    void ImGuiBackendNvn::setTargetResolution(const util::Vector2f& res) { get()->setTargetResolution(res); }
+    void ImGuiBackendNvn::setDisplayResolution(const util::Vector2f& res) { get()->setDisplayResolution(res); }
 
 } // namespace hk::gfx
