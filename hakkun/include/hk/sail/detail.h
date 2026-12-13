@@ -154,8 +154,8 @@ namespace hk::sail {
             u32 getNameMurmur32() const { return mBase.destNameMurmur; }
         };
 
-        struct VersionLoader {
-            static void loadVersions();
+        struct ModuleLoader {
+            static void loadModules();
         };
 
     } // namespace detail

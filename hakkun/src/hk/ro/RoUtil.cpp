@@ -97,6 +97,8 @@ namespace hk::ro {
         return &sModules[idx];
     }
 
+    hk_alwaysinline Span<RoModule> getModuleList() { return Span(sModules, sNumModules); }
+
     hk_alwaysinline RoModule* getSelfModule() { return getModuleByIndex(sSelfModuleIdx); }
     hk_alwaysinline RoModule* getMainModule() { return getModuleByIndex(HK_HOMEBREW_TYPE == HK_HOMEBREW_HBLOADER ? 0 : 1); }
 #if HK_HOMEBREW_TYPE != HK_HOMEBREW_HBLOADER

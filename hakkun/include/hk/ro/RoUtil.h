@@ -14,6 +14,7 @@ namespace hk::ro {
 
     hk_pure size getNumModules();
     hk_const RoModule* getModuleByIndex(int idx);
+    Span<RoModule> getModuleList();
 
     hk_const RoModule* getMainModule();
     hk_const RoModule* getSelfModule();
