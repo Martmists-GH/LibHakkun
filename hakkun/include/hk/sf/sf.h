@@ -16,11 +16,6 @@
 #include <cstring>
 #include <optional>
 
-/*
-Untested:
-- recv statics
-*/
-
 namespace hk::sf {
 
     class Request;
@@ -300,18 +295,11 @@ namespace hk::sf {
 
         void addOutAutoselect(void* data, u64 size, hipc::BufferMode mode = hipc::BufferMode::Normal) {
             if (mServerPointerSize > 0 && size <= mServerPointerSize) {
-                mHipcReceiveStatics.add(hipc::ReceiveStatic(u64(data), size));
-                mHipcReceiveBuffers.add(hipc::Buffer(
-                    mode,
-                    u64(nullptr),
-                    0));
-                mHipcOutPointerSizes.add(size);
+                addOutPointer(data, size);
+                mHipcReceiveBuffers.add(hipc::Buffer(mode, u64(nullptr), 0));
             } else {
-                mHipcReceiveStatics.add(hipc::ReceiveStatic());
-                mHipcReceiveBuffers.add(hipc::Buffer(
-                    mode,
-                    u64(data),
-                    size));
+                addOutPointer(nullptr, 0);
+                mHipcReceiveBuffers.add(hipc::Buffer(mode, u64(data), size));
             }
         }
 
@@ -363,8 +351,8 @@ namespace hk::sf {
             util::Stream writer(svc::getTLS()->ipcMessageBuffer, cTlsBufferSize);
             bool hasSpecialHeader = mSendPid || !mHipcCopyHandles.empty() || !mHipcMoveHandles.empty();
 
+            const u16 cmifDataSize = sizeof(cmif::InHeader) + mData.size_bytes();
             u16 hipcDataSize = 16;
-            u16 cmifDataSize = sizeof(cmif::InHeader) + mData.size_bytes();
 
             if (service->isDomain()) {
                 hipcDataSize += sizeof(cmif::DomainInHeader);
@@ -376,13 +364,15 @@ namespace hk::sf {
 
             hipcDataSize += sizeof(u16) * mHipcOutPointerSizes.size();
 
+            const u16 hipcDataWords = u16(alignUp(hipcDataSize, 4) / 4);
+
             writer.write(hipc::Header {
                 .tag = u16(tag),
                 .sendStaticCount = u8(mHipcSendStatics.size()),
                 .sendBufferCount = u8(mHipcSendBuffers.size()),
                 .recvBufferCount = u8(mHipcReceiveBuffers.size()),
                 .exchBufferCount = u8(mHipcExchangeBuffers.size()),
-                .dataWords = u16(alignUp(hipcDataSize, 4) / 4),
+                .dataWords = hipcDataWords,
                 .recvStaticMode = mHipcReceiveStatics.size() ? 2u + u8(mHipcReceiveStatics.size()) : 0,
                 .hasSpecialHeader = hasSpecialHeader,
             });
@@ -405,6 +395,9 @@ namespace hk::sf {
             writer.writeIterator<hipc::Buffer>(mHipcSendBuffers);
             writer.writeIterator<hipc::Buffer>(mHipcReceiveBuffers);
             writer.writeIterator<hipc::Buffer>(mHipcExchangeBuffers);
+
+            const ptr rawDataOffset = writer.tell();
+
             writer.seek(alignUp(writer.tell(), 16));
 
             if (service->isDomain())
@@ -429,8 +422,11 @@ namespace hk::sf {
             if (service->isDomain())
                 writer.writeIterator<u32>(mObjects);
 
-            writer.seek(alignUp(writer.tell(), 2));
+            writer.seek(rawDataOffset + alignUp(16 + cmifDataSize, sizeof(u16)));
             writer.writeIterator<u16>(mHipcOutPointerSizes);
+
+            writer.seek(rawDataOffset + hipcDataWords * 4);
+            writer.writeIterator<hipc::ReceiveStatic>(mHipcReceiveStatics);
 
 #if !defined(HK_RELEASE) or defined(HK_RELEASE_DEBINFO)
             if (mPrintRequest) {
