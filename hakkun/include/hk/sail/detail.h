@@ -203,7 +203,7 @@ namespace hk::sail {
             return 0;
 
         ptr out = 0;
-        entry->apply(true, &out, symbol);
+        entry->apply(abort, &out, symbol);
         return out;
     }
 
