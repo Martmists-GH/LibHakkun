@@ -9,7 +9,7 @@ function(add_rtld_dummy)
         ${PROJECT_SOURCE_DIR}/sys/hakkun/include
     )
     
-    target_link_options(rtld PRIVATE -T${LINKER_SCRIPT} -Wl,--export-dynamic -Wl,--pie)
+    target_link_options(rtld PRIVATE -T${LINKER_SCRIPT} -Wl,--export-dynamic -Wl,--pie -Wl,--build-id=md5)
     
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E echo "-- Generating rtld.nso"

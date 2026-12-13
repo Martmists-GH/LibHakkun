@@ -14,7 +14,7 @@ function(add_rtld_standalone)
     )
     
     apply_module_config(rtld TRUE rtldInit)
-    target_link_options(rtld PRIVATE -Wl,--export-dynamic)
+    target_link_options(rtld PRIVATE -Wl,--export-dynamic -Wl,--build-id=md5)
     
     add_library(SdkImportsFakeLib SHARED
         ${PROJECT_SOURCE_DIR}/sys/hakkun/src/rtld/standalone/SdkImportsFakeLib.cpp
