@@ -75,9 +75,9 @@ namespace hk::ro {
         HK_ASSERT(sSelfModuleIdx != -1);
 
         /* Try mapping with handle from Mesosphère at first. */
-        HK_DUMP(svc::getProcessHandleMesosphere()).map([](Handle curProcess) {
-            mapModulesRw(curProcess);
-        });
+        HK_DUMP(svc::getProcessHandleMesosphere().map([](Handle curProcess) {
+            return mapModulesRw(curProcess);
+        }));
     }
 
     Result RoUtil::mapModulesRw(Handle curProcess) {
