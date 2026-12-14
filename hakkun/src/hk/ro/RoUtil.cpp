@@ -75,9 +75,9 @@ namespace hk::ro {
         HK_ASSERT(sSelfModuleIdx != -1);
 
         /* Try mapping with handle from Mesosphère at first. */
-        HK_DUMP(svc::getProcessHandleMesosphere()).map([](Handle curProcess) {
-            mapModulesRw(curProcess);
-        });
+        HK_DUMP(svc::getProcessHandleMesosphere().map([](Handle curProcess) {
+            return mapModulesRw(curProcess);
+        }));
     }
 
     Result RoUtil::mapModulesRw(Handle curProcess) {
@@ -96,6 +96,8 @@ namespace hk::ro {
             return nullptr;
         return &sModules[idx];
     }
+
+    hk_alwaysinline Span<RoModule> getModuleList() { return Span(sModules, sNumModules); }
 
     hk_alwaysinline RoModule* getSelfModule() { return getModuleByIndex(sSelfModuleIdx); }
     hk_alwaysinline RoModule* getMainModule() { return getModuleByIndex(HK_HOMEBREW_TYPE == HK_HOMEBREW_HBLOADER ? 0 : 1); }

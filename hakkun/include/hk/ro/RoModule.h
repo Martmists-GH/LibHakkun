@@ -6,7 +6,7 @@
 #include "rtld/RoModule.h"
 
 namespace hk::sail::detail {
-    struct VersionLoader;
+    struct ModuleLoader;
 } // namespace hk::sail::detail
 
 namespace hk::ro {
@@ -138,7 +138,7 @@ namespace hk::ro {
         }
 
         friend class RoUtil;
-        friend class sail::detail::VersionLoader;
+        friend class sail::detail::ModuleLoader;
     };
 
     using RoWriteCallback = void (*)(const RoModule* module, ptr offsetIntoModule, const void* source, size writeSize);

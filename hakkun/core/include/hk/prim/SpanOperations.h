@@ -161,6 +161,14 @@ namespace hk {
                 return -1;
             }
 
+            template <LambdaType Func>
+            constexpr const T* find(Func check) const {
+                for (::size i = 0; i < getSize(); i++)
+                    if (check(at(i)))
+                        return &getDataConst()[i];
+                return nullptr;
+            }
+
         protected:
             using Storage::getData;
             using Storage::getDataConst;
@@ -279,6 +287,14 @@ namespace hk {
         constexpr void forEach(Callback func) {
             for (::size i = 0; i < getSize(); i++)
                 func(at(i));
+        }
+
+        template <LambdaType Func>
+        constexpr T* find(Func check) {
+            for (::size i = 0; i < getSize(); i++)
+                if (check(at(i)))
+                    return &getData()[i];
+            return nullptr;
         }
 
         constexpr auto sort(this auto&& self) {

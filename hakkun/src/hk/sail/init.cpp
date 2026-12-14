@@ -16,7 +16,7 @@ namespace hk::sail {
     static volatile u64 sTimeElapsedLoadSymbols;
 
     void loadSymbols() {
-        detail::VersionLoader::loadVersions();
+        detail::ModuleLoader::loadModules();
 
         sTimeElapsedLoadSymbols = svc::getSystemTick();
 

@@ -1,7 +1,7 @@
 # <span style="font-size: 48px">Hakkun</span> ![goober](https://mario.wiki.gallery/images/0/0e/Ninji_PMSS.png)
 
-Modular C++ toolchain and set of libraries for userspace Nintendo Switch processes with 64-bit and 32-bit support. This is the library repository to be cloned as submodule into a project.
-
+Modular C++ toolchain and set of libraries for userspace Nintendo Switch (2) processes with 64-bit and 32-bit support. This is the library repository to be cloned as submodule into a project.
+t
 Templates:
 * https://codeberg.org/fruityloops1/Hakkun-Template - Code modification
 
@@ -31,8 +31,11 @@ Development happens at https://codeberg.org/fruityloops1/LibHakkun (GitHub repo 
         * [ExpHeap](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/ExpHeap)
         * [HeapSourceBss](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/HeapSourceBss)
         * [HeapSourceDynamic](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/HeapSourceDynamic)
-* SF client implementation [WIP]:
-    * SM, PM, LM, Socket
+    * Services
+        * [StealSM](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/StealSM)
+    * Switch 2
+        * [Chicken](https://codeberg.org/fruityloops1/LibHakkun/src/branch/main/addons/Chicken)
+* SF client implementation
 
 ## Setup
 #### Prerequisites
@@ -140,22 +143,18 @@ List of modules with versions bound to NSO build IDs, if versioning is desired, 
 ```
 #### npdm.json
 `config/npdm.json` configures the NPDM file required to grant certain SVC permissions needed.
-The following SVC permissions are used and need to be allowed for Hakkun to function:
+The following SVC permissions are used and need to be allowed for hooking to function in Hakkun under Mesosphère:
 ```
-"svcQueryMemory": "0x06",
-"svcBreak": "0x26",
-"svcOutputDebugString": "0x27",
-"svcGetInfo": "0x29",
 "svcMapProcessMemory": "0x74",
 ```
-Additionally, the following SVC permissions are needed in 32-bit mode:
+Additionally, the following SVC permissions are needed in 32-bit mode for hooking:
 ```
 "svcInvalidateProcessDataCache": "0x5d",
 "svcFlushProcessDataCache": "0x5f",
 ```
 
 ## Symbol Language
-Hakkun provides sail, a tool that allows parsing of a symbol language contained within .sym files in the sym/ directory of your repository, for the purpose of sourcing symbols across different versions of programs. After configuring ModuleList.sym and VersionList.sym, the following ways of adding symbols can be used:
+Hakkun provides sail, a tool that allows parsing of a symbol language contained within .sym files in the sym/ directory of your repository, for the purpose of sourcing symbols across different versions of programs. After configuring VersionList.sym, the following ways of adding symbols can be used:
 ```cpp
 // immediate symbols
 @game:100

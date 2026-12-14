@@ -20,8 +20,9 @@ set(SOURCES
     src/hk/ro/RoUtil.cpp
     src/hk/ro/RoModule.cpp
 
-    src/hk/sail/detail.cpp
     src/hk/sail/init.cpp
+    src/hk/sail/ModuleLoader.cpp
+    src/hk/sail/Symbol.cpp
 
     src/hk/services/am.cpp
     src/hk/services/apm.cpp
