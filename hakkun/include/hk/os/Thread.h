@@ -4,67 +4,71 @@
 #include "hk/svc/api.h"
 #include "hk/svc/types.h"
 #include "hk/types.h"
+#include "hk/util/Allocator.h"
 #include <cstdlib>
 
 namespace hk::os {
 
-    class Thread : svc::ThreadType {
-        ptr mOwnedStack = 0;
-        ptr mStack = 0;
-        ptr mStackMap = 0;
-        size mStackSize = 0;
-        svc::ThreadFunc mThreadFunc = nullptr;
-        ptr mThreadFuncArg = 0;
+    namespace detail {
 
-        template <typename Arg>
-        using ThreadFunc = void (*)(Arg*);
+        class ThreadImpl : protected svc::ThreadType {
+        protected:
+            ptr mStack = 0;
+            ptr mStackMap = 0;
+            size mStackSize = 0;
+            svc::ThreadFunc mThreadEntry = nullptr;
+            svc::ThreadFunc mThreadDestructor = nullptr;
+            ptr mThreadFuncArg = 0;
 
-        static void threadEntry(ptr thread) { cast<Thread*>(thread)->threadEntry(); }
-        void threadEntry();
-        static constexpr size cDefaultStackSize = cPageSize;
+            template <typename Arg>
+            using ThreadFunc = void (*)(Arg*);
 
-        NON_COPYABLE(Thread);
-        NON_MOVABLE(Thread);
+            static hk_noreturn void threadEntry(ptr thread) { cast<ThreadImpl*>(thread)->threadEntry(); }
+            hk_noreturn void threadEntry();
+            static constexpr size cDefaultStackSize = cPageSize;
+
+            NON_COPYABLE(ThreadImpl);
+            NON_MOVABLE(ThreadImpl);
+
+            ThreadImpl(svc::ThreadFunc entry, svc::ThreadFunc dtor, ptr arg, ptr stack = 0, size stackSize = cDefaultStackSize, s32 priority = 44, s32 coreId = -2);
+            ~ThreadImpl();
+
+        public:
+            Result start() {
+                return svc::StartThread(this->handle);
+            }
+
+            void setName(const char* name) {
+                strncpy(this->threadName, name, util::min(sizeof(this->threadName), strlen(name)));
+            }
+
+            Result join(s64 timeout = -1) const {
+                return svc::WaitSynchronization(&this->handle, 1, timeout);
+            }
+        };
+
+    } // namespace detail
+
+    template <util::AllocatorType Allocator = util::DefaultAllocator>
+    class ThreadWithAllocator : public detail::ThreadImpl {
+        ptr mOwnedStack;
 
     public:
         template <typename Arg>
-        Thread(ThreadFunc<Arg> func, Arg* arg, ptr stack = 0, size stackSize = cDefaultStackSize, s32 priority = 44, s32 coreId = -2)
-            : mStack(stack)
-            , mStackSize(stackSize)
-            , mThreadFunc(cast<svc::ThreadFunc>(func))
-            , mThreadFuncArg(ptr(arg)) {
-            HK_ABORT_UNLESS(isAlignedPage(stack), "Stack must be aligned to page size (0x%zx)", cPageSize);
-            HK_ABORT_UNLESS(isAlignedPage(stackSize), "Stack size must be aligned to page size (0x%zx)", cPageSize);
+        ThreadWithAllocator(ThreadFunc<Arg> entry, ThreadFunc<Arg> dtor, Arg* arg, ptr stack = 0, size stackSize = cDefaultStackSize, s32 priority = 44, s32 coreId = -2)
+            : ThreadImpl(
+                  cast<svc::ThreadFunc>(entry),
+                  cast<svc::ThreadFunc>(dtor),
+                  ptr(arg),
+                  stack == 0 ? mOwnedStack = ptr(Allocator::allocate(stackSize, cPageSize)) : stack,
+                  stackSize) { }
 
-            if (stack == 0)
-                mOwnedStack = mStack = stack = ptr(aligned_alloc(cPageSize, stackSize));
-
-            mStackMap = hook::findStack(mStackSize);
-            HK_ABORT_UNLESS_R(svc::MapMemory(mStackMap, stack, mStackSize));
-
-            this->handle = HK_UNWRAP(svc::CreateThread(threadEntry, ptr(this), mStackMap + mStackSize, priority, coreId));
-        }
-
-        ~Thread() {
+        ~ThreadWithAllocator() {
             if (mOwnedStack != 0)
-                free(cast<void*>(mOwnedStack));
-            if (this->handle != 0)
-                svc::CloseHandle(this->handle);
-            if (mStackMap != 0)
-                svc::UnmapMemory(mStackMap, mStack, mStackSize);
-        }
-
-        Result start() {
-            return svc::StartThread(this->handle);
-        }
-
-        void setName(const char* name) {
-            strncpy(this->threadName, name, sizeof(this->threadName));
-        }
-
-        Result join(s64 timeout = -1) const {
-            return svc::WaitSynchronization(&this->handle, 1, timeout);
+                Allocator::free(cast<void*>(mOwnedStack));
         }
     };
+
+    using Thread = ThreadWithAllocator<>;
 
 } // namespace hk::os
