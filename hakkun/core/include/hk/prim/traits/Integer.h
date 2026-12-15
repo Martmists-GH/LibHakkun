@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hk/prim/platform/Endian.h"
 #include "hk/prim/traits/Type.h"
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,37 @@ namespace hk {
 
             using UnsignedTraits = UnsignedIntegerTraitsByWidth<cWidth>;
             using SignedTraits = SignedIntegerTraitsByWidth<cWidth>;
+
+            constexpr static T fromBytes(const unsigned char* data) {
+                if (!__builtin_is_constant_evaluated())
+                    return *reinterpret_cast<const T*>(data);
+
+                constexpr bool little = Endian::Native == Endian::Little;
+
+                T dest = T(0);
+                for (int i = 0; i < sizeof(T); i++) {
+                    const int srcIdx = little ? i : sizeof(T) - 1 - i;
+
+                    dest |= T(data[srcIdx] & 0xFF) << i * 8;
+                }
+
+                return dest;
+            }
+
+            constexpr static void toBytes(unsigned char* dst, T value) {
+                if (!__builtin_is_constant_evaluated()) {
+                    *reinterpret_cast<T*>(dst) = value;
+                    return;
+                }
+
+                constexpr bool little = Endian::Native == Endian::Little;
+
+                for (int i = 0; i < sizeof(T); i++) {
+                    const int dstIdx = little ? i : sizeof(T) - 1 - i;
+
+                    dst[dstIdx] = static_cast<unsigned char>((value >> i * 8) & 0xFF);
+                }
+            };
         };
 
         template <>
