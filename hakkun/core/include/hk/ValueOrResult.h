@@ -428,7 +428,7 @@ namespace hk {
         const _ResultT _result_temp = ::hk::detail::ResultChecker<_ResultT, _ValueT, #VALUE __VA_OPT__(",") #__VA_ARGS__, __FILE__, __LINE__, _column>::check(::forward<_ValueT>(_value_temp)); \
         if (_result_temp.failed()) {                                                                                                                                                            \
             using namespace ::hk::detail::DefaultFailedByResult;                                                                                                                                \
-            _FailedByResult = true;                                                                                                                                                             \
+            _FailedByResult = _result_temp;                                                                                                                                                     \
             return _result_temp;                                                                                                                                                                \
         }                                                                                                                                                                                       \
         ::hk::detail::getTryExpressionValue(::move(_value_temp));                                                                                                                               \
