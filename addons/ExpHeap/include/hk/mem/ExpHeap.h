@@ -14,6 +14,13 @@ namespace hk::mem {
         AllocationDirection_Back,
     };
 
+    enum ExpHeapCreateOption : u32 {
+        ExpHeapCreateOption_None = 0,
+        ExpHeapCreateOption_ZeroClear = bit(0),
+        ExpHeapCreateOption_DebugFill = bit(1),
+        ExpHeapCreateOption_ThreadSafe = bit(2),
+    };
+
     class ExpHeap {
         void* mHeapHandle = nullptr;
         size mHeapSize = 0;
@@ -27,7 +34,7 @@ namespace hk::mem {
         ExpHeap() = default;
         ~ExpHeap();
 
-        void initialize(void* arena, size size);
+        void initialize(void* arena, size size, u32 option = ExpHeapCreateOption_ZeroClear | ExpHeapCreateOption_ThreadSafe);
         void destroy();
         void adjust();
 

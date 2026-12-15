@@ -10,10 +10,10 @@ namespace hk::mem {
         destroy();
     }
 
-    void ExpHeap::initialize(void* arena, size size) {
+    void ExpHeap::initialize(void* arena, size size, u32 option) {
         destroy();
         mHeapSize = size;
-        mHeapHandle = ams::lmem::CreateExpHeap(arena, size, 0);
+        mHeapHandle = ams::lmem::CreateExpHeap(arena, size, option);
     }
 
     void ExpHeap::destroy() {

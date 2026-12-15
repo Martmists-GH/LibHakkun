@@ -97,6 +97,6 @@ namespace hk::util {
 #endif
 
     template <class T>
-    concept AllocatorType = std::is_base_of_v<Allocator<T>, T>;
+    concept AllocatorType = ctIsBaseOf<Allocator<T>, T>;
 
 } // namespace hk::util
