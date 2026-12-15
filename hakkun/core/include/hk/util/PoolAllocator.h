@@ -23,6 +23,12 @@ namespace hk::util {
             return mBuffer + index;
         }
 
+    protected:
+        /* Moving this isn't fun. */
+        constexpr PoolAllocator(T* buffer, const PoolAllocator& oldAllocations)
+            : mBuffer(buffer)
+            , mAllocations(oldAllocations.mAllocations) { }
+
     public:
         constexpr PoolAllocator(T* buffer)
             : mBuffer(buffer) { }
@@ -56,6 +62,8 @@ namespace hk::util {
 
             freeIdx(index);
         }
+
+        constexpr void freeAll() { mAllocations.clear(); }
     };
 
     template <typename T, size Capacity>
@@ -65,6 +73,13 @@ namespace hk::util {
     public:
         constexpr BufferPoolAllocator()
             : PoolAllocator<T, Capacity>(cast<T*>(mData)) { }
+
+        constexpr BufferPoolAllocator(const BufferPoolAllocator& other)
+            : PoolAllocator<T, Capacity>(cast<T*>(mData), other /* ): */) {
+            memcpy(mData, other.mData, sizeof(T) * Capacity);
+        }
+
+        T* data() { return cast<T*>(mData); }
     };
 
 } // namespace hk::util

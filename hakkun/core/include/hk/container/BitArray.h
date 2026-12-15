@@ -48,6 +48,10 @@ namespace hk {
 
         constexpr BitArray() = default;
 
+        void clear() {
+            __builtin_memset(mStorage, 0, sizeof(mStorage));
+        }
+
         void set(s32 idx) {
             HK_ABORT_UNLESS(idx >= 0 && idx < Size, "BitArray: index out of bounds (%d/%zu)", idx, Size);
             u8& byte = mStorage[getByteIdxByBitIdx(idx)];
