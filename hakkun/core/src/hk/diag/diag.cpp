@@ -87,7 +87,7 @@ namespace hk::diag {
     }
 #endif
 
-#if HK_RESULT_ADVANCED
+#if HK_RESULT_ADVANCED and (!defined(HK_RELEASE) or defined(HK_RELEASE_DEBINFO))
     void dumpResultTrace(Result result) {
         const char* resultName = getResultName(result);
 
