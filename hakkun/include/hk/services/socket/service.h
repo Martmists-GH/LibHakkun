@@ -20,23 +20,58 @@
 
 namespace hk::socket {
 
+    enum BsdPermission : u8 {
+        BsdPermission_User,
+        BsdPermission_System,
+    };
+
+    /* WIP easy. */
+
+    Result initialize(const ServiceConfig& config, const Span<u8> socketBuffer, BsdPermission permission = BsdPermission_User);
+    Result finalize();
+
+    ValueOrResult<s32> socket(AddressFamily domain, Type type, Protocol protocol);
+    ValueOrResult<s32> poll(Span<PollFd> fds, s32 timeout);
+    ValueOrResult<s32> recv(s32 fd, Span<u8> buffer, s32 flags);
+    ValueOrResult<s32> send(s32 fd, Span<const u8> data, s32 flags);
+    ValueOrResult<Tuple<s32, SocketAddrIpv4>> accept(s32 fd);
+    ValueOrResult<s32> bind(s32 fd, const SocketAddr& address);
+    ValueOrResult<s32> connect(s32 fd, const SocketAddr& address);
+    ValueOrResult<s32> bind(s32 fd, const SocketAddrIpv4& address);
+    ValueOrResult<s32> connect(s32 fd, const SocketAddrIpv4& address);
+    ValueOrResult<s32> getPeerName(s32 fd, SocketAddr* destAddress);
+    ValueOrResult<s32> getSockName(s32 fd, SocketAddr* destAddress);
+    ValueOrResult<s32> getSockOpt(s32 fd, s32 level, s32 optName, Span<u8> destOpt);
+    ValueOrResult<s32> listen(s32 fd, s32 backlog);
+    ValueOrResult<s32> fcntl(s32 fd, s32 cmd, s32 flags);
+    ValueOrResult<s32> setSockOpt(s32 fd, s32 level, s32 optName, Span<const u8> opt);
+    ValueOrResult<s32> shutdown(s32 fd, s32 how);
+    ValueOrResult<s32> shutdownAllSockets(s32 how);
+    ValueOrResult<s32> write(s32 fd, Span<const u8> data);
+    ValueOrResult<s32> read(s32 fd, Span<u8> buffer);
+    ValueOrResult<s32> close(s32 fd);
+    ValueOrResult<s32> duplicateSocket(s32 fd);
+
     class Socket : sf::Service {
         sf::Service mMonitorService;
         HK_SINGLETON(Socket);
 
-    public:
         Socket(sf::Service&& service, sf::Service&& monitor)
-            : sf::Service(std::forward<sf::Service>(service))
-            , mMonitorService(std::forward<sf::Service>(monitor)) { }
+            : sf::Service(forward<sf::Service>(service))
+            , mMonitorService(forward<sf::Service>(monitor)) { }
 
-        template <util::TemplateString Name = "bsd:u">
-        static ValueOrResult<Socket*> initialize(const ServiceConfig& config, const Span<u8> socketBuffer) {
-            sf::Service mainService = HK_UNWRAP(sm::ServiceManager::instance()->getServiceHandle<Name>());
-            sf::Service monitorService = HK_UNWRAP(sm::ServiceManager::instance()->getServiceHandle<Name>());
+    public:
+        static ValueOrResult<Socket*> initialize(const ServiceConfig& config, const Span<u8> socketBuffer, sf::ServiceName name = sf::ServiceName::fromString("bsd:u")) {
+            sf::Service mainService = HK_TRY(sm::getService(name));
+            sf::Service monitorService = HK_TRY(sm::getService(name));
             createInstance(move(mainService), move(monitorService));
             HK_TRY(instance()->registerClient(config, socketBuffer));
             HK_TRY(instance()->startMonitoring());
             return instance();
+        }
+
+        static Socket initializeForClone(Handle serviceSession, Socket& rootSession, Handle monitorSession) {
+            return Socket(sf::Service::fromHandle(serviceSession, rootSession.queryPointerSize()), sf::Service::fromHandle(monitorSession));
         }
 
         Result startMonitoring() {
@@ -55,6 +90,9 @@ namespace hk::socket {
             request.setSendPid();
             return invokeRequest(move(request));
         }
+
+        Handle getMonitorSession() const { return mMonitorService.handle(); }
+        using Service::queryPointerSize;
 
         // A tuple of return value and errno.
         using Ret = Tuple<s32, s32>;
@@ -150,19 +188,19 @@ namespace hk::socket {
             return inFdInAddress<13>(fd, address);
         }
 
-        template <typename A, typename B>
+        template <typename A>
             requires(std::is_convertible<A*, SocketAddr*>::value)
         ValueOrResult<Ret> connect(s32 fd, const A& address) {
             return inFdInAddress<14>(fd, address);
         }
 
-        template <typename A, typename T>
+        template <typename A>
             requires(std::is_convertible<A*, SocketAddr*>::value)
         ValueOrResult<Ret> getPeerName(s32 fd, A* address) {
             return inFdOutAddress<15>(fd, address);
         }
 
-        template <typename A, typename T>
+        template <typename A>
             requires(std::is_convertible<A*, SocketAddr*>::value)
         ValueOrResult<Ret> getSockName(s32 fd, A* address) {
             return inFdOutAddress<16>(fd, address);
@@ -235,6 +273,8 @@ namespace hk::socket {
         }
 
         // Ret recvMMsg(s32 fd, Span<u8> buffer, u32 n, s32 flags, /* timespec */);
+
+        friend Result socket::initialize(const ServiceConfig& config, const Span<u8> socketBuffer, BsdPermission permission);
     };
 
 } // namespace hk::socket
