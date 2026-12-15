@@ -76,6 +76,14 @@ namespace hk {
             construct_at(&mValue, forward<T>(value));
         }
 
+        constexpr ValueOrResult(ValueOrResult<T>&& old)
+            : mHasValue(old.mHasValue) {
+            if (mHasValue)
+                construct_at(&mValue, move(old.disown()));
+            else
+                mResult = old.mResult;
+        }
+
         constexpr ~ValueOrResult() {
             if (hasValue())
                 mValue.~T();
@@ -187,6 +195,17 @@ namespace hk {
 
         constexpr ValueOrResult(T& value)
             : ValueOrResult(&value) { }
+
+        constexpr ValueOrResult(ValueOrResult<T&>&& old)
+            : mHasValue(old.mHasValue) {
+            if (mHasValue) {
+                mValueReference = old.mValueReference;
+
+                old.mHasValue = false;
+                construct_at(&old.mResult, MAKE_RESULT(diag::ResultValueDisowned()));
+            } else
+                mResult = old.mResult;
+        }
 
         constexpr bool hasValue() const { return mHasValue; }
 
