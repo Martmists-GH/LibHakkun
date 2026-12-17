@@ -99,6 +99,9 @@ namespace hk {
             constexpr void checkAlive() const {
                 HK_ABORT_UNLESS(isAlive(), "%s<%s>: No value", util::getTypeName<Storage>(), util::getTypeName<T>());
             }
+
+        public:
+            using Storage::cTypeName;
         };
 
         enum class CellConstructDefault { };
@@ -178,7 +181,7 @@ namespace hk {
 
         constexpr CellOperationsOnHeap()
             : CellOperationsOnHeap(CellEmpty) { }
-        constexpr CellOperationsOnHeap(nullptr_t)
+        constexpr CellOperationsOnHeap(decltype(nullptr))
             : CellOperationsOnHeap(CellEmpty) { }
 
         constexpr CellOperationsOnHeap(detail::CellConstructEmpty) { setStorage(nullptr); }

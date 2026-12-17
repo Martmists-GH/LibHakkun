@@ -308,11 +308,11 @@ namespace hk {
         }
 
         constexpr VecOperationsOnHeap(VecOperationsOnHeap&& other) {
-            setMove(other);
+            setMove(forward<VecOperationsOnHeap>(other));
         }
 
         constexpr VecOperationsOnHeap& operator=(VecOperationsOnHeap&& other) {
-            setMove(other);
+            setMove(forward<VecOperationsOnHeap>(other));
             return *this;
         }
 

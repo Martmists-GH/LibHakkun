@@ -28,11 +28,32 @@ else()
         message(WARNING "HAKKUN_BSS_HEAP_SIZE not defined, using 256KB")
         set(HAKKUN_BSS_HEAP_SIZE 0x40000)
     endif()
+
+    if (NOT DEFINED HAKKUN_BSS_HEAP_THREAD_SAFE)
+        message(WARNING "HAKKUN_BSS_HEAP_THREAD_SAFE not defined, defaulting to 1")
+        set(HAKKUN_BSS_HEAP_THREAD_SAFE 1)
+    endif()
+
+    if (NOT DEFINED HAKKUN_BSS_HEAP_ZEROCLEAR)
+        message(WARNING "HAKKUN_BSS_HEAP_ZEROCLEAR not defined, defaulting to 1")
+        set(HAKKUN_BSS_HEAP_ZEROCLEAR 1)
+    endif()
+
+    if (NOT DEFINED HAKKUN_BSS_HEAP_DEBUGFILL)
+        message(WARNING "HAKKUN_BSS_HEAP_DEBUGFILL not defined, defaulting to 0")
+        set(HAKKUN_BSS_HEAP_DEBUGFILL 0)
+    endif()
 endif()
 
 apply_config(HeapSourceBss)
 
-target_compile_definitions(HeapSourceBss PRIVATE HAKKUN_BSS_HEAP_SIZE=${HAKKUN_BSS_HEAP_SIZE})
+target_compile_definitions(HeapSourceBss PRIVATE
+                                         HAKKUN_BSS_HEAP_SIZE=${HAKKUN_BSS_HEAP_SIZE}
+                                         HAKKUN_BSS_HEAP_THREAD_SAFE=${HAKKUN_BSS_HEAP_THREAD_SAFE}
+                                         HAKKUN_BSS_HEAP_ZEROCLEAR=${HAKKUN_BSS_HEAP_ZEROCLEAR}
+                                         HAKKUN_BSS_HEAP_DEBUGFILL=${HAKKUN_BSS_HEAP_DEBUGFILL}
+
+                                         )
 target_include_directories(HeapSourceBss PRIVATE include src ${CMAKE_CURRENT_BINARY_DIR})
 
 set(ROOTDIR ${CMAKE_CURRENT_SOURCE_DIR}/../../)

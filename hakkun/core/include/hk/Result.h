@@ -286,36 +286,36 @@ namespace hk {
 
         template <LambdaType L>
         struct ScopedResultFailureCallback {
-            hk_alwaysinline constexpr ScopedResultFailureCallback(L&& func, const bool& failed)
+            hk_alwaysinline constexpr ScopedResultFailureCallback(L&& func, const hk::Result& failed)
                 : mCallback(func)
-                , mFailed(failed) { }
+                , mFailedResult(failed) { }
 
             hk_alwaysinline constexpr ~ScopedResultFailureCallback() {
-                if (mFailed)
+                if (mFailedResult.failed())
                     mCallback();
             }
 
         private:
             L mCallback;
-            const bool& mFailed;
+            const hk::Result& mFailedResult;
         };
 
         struct MakeResultFailureCallback {
-            hk_alwaysinline constexpr MakeResultFailureCallback(const bool& failed)
-                : mFailed(failed) { }
+            hk_alwaysinline constexpr MakeResultFailureCallback(const hk::Result& failed)
+                : mFailedResult(failed) { }
 
             template <LambdaType L>
             hk_alwaysinline constexpr ScopedResultFailureCallback<L> operator+(L&& func) {
-                return ScopedResultFailureCallback(forward<L>(func), mFailed);
+                return ScopedResultFailureCallback(forward<L>(func), mFailedResult);
             }
 
         private:
-            const bool& mFailed;
+            const hk::Result& mFailedResult;
         };
 
         namespace DefaultFailedByResult {
             struct DefaultFailedByResult {
-                constexpr void operator=(bool) const { /* ... */ }
+                constexpr void operator=(hk::Result) const { /* ... */ }
             };
 
             constexpr DefaultFailedByResult _FailedByResult;
@@ -324,7 +324,8 @@ namespace hk {
     } // namespace detail
 
 /** Call in head of function if you're going to use HK_ON_RESULT_FAIL in it. */
-#define HK_ON_RESULT_FAIL_SETUP() bool _FailedByResult = false
+#define HK_ON_RESULT_FAIL_SETUP() \
+    hk::Result _FailedByResult { }
 
 /**
  * @brief Execute block if HK_TRY or HK_CHECK fails.
@@ -343,7 +344,7 @@ namespace hk {
         const _ResultT _result_temp = ::forward<_ValueT>(_value_temp);       \
         if (_result_temp.failed()) {                                         \
             using namespace ::hk::detail::DefaultFailedByResult;             \
-            _FailedByResult = true;                                          \
+            _FailedByResult = _result_temp;                                  \
         }                                                                    \
         return _result_temp;                                                 \
     } while (false)
@@ -365,7 +366,7 @@ namespace hk {
         const _ResultT _result_temp = ::hk::detail::ResultChecker<_ResultT, _ValueT, #VALUE __VA_OPT__(",") #__VA_ARGS__, __FILE__, __LINE__, _column>::check(::forward<_ValueT>(_value_temp)); \
         if (_result_temp.failed()) {                                                                                                                                                            \
             using namespace ::hk::detail::DefaultFailedByResult;                                                                                                                                \
-            _FailedByResult = true;                                                                                                                                                             \
+            _FailedByResult = _result_temp;                                                                                                                                                     \
             return _result_temp;                                                                                                                                                                \
         }                                                                                                                                                                                       \
         ::move(_value_temp);                                                                                                                                                                    \
@@ -403,7 +404,7 @@ namespace hk {
         const _ResultT _result_temp = ::hk::detail::ResultChecker<_ResultT, _ValueT, #VALUE __VA_OPT__(",") #__VA_ARGS__, __FILE__, __LINE__, _column>::check(::forward<_ValueT>(_value_temp)); \
         if (_result_temp.failed()) {                                                                                                                                                            \
             using namespace ::hk::detail::DefaultFailedByResult;                                                                                                                                \
-            _FailedByResult = true;                                                                                                                                                             \
+            _FailedByResult = _result_temp;                                                                                                                                                     \
             return _result_temp;                                                                                                                                                                \
         }                                                                                                                                                                                       \
     } while (false)
@@ -419,7 +420,7 @@ namespace hk {
         if (_condition_temp == false) {                              \
             if (_result_temp.failed()) {                             \
                 using namespace ::hk::detail::DefaultFailedByResult; \
-                _FailedByResult = true;                              \
+                _FailedByResult = _result_temp;                      \
             }                                                        \
             return _result_temp;                                     \
         }                                                            \

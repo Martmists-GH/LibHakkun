@@ -77,8 +77,8 @@ namespace hk::sf {
             , mObject(std::nullopt)
             , mOwnedHandle(true) { }
 
-        static Service fromHandle(Handle session) {
-            return Service(session, std::nullopt, false, std::numeric_limits<u16>::max());
+        static Service fromHandle(Handle session, u16 pointerSize = std::numeric_limits<u16>::max()) {
+            return Service(session, std::nullopt, false, pointerSize);
         }
 
         ~Service() {
@@ -107,15 +107,17 @@ namespace hk::sf {
             return !mOwnedHandle;
         }
 
-        u16 pointerBufferSize();
-
-        void setInvokeVersionNew() { mInvokeVersion = true; }
-        bool getInvokeVersion() { return mInvokeVersion; }
-        void setNoPointerSize() { mNoPointerSize = true; }
+        /* CMIF Manager Methods */
 
         // A service might have many interfaces, and the kernel has a limit on active session handles for a process.
         // Domain objects allow a session to multiplex accesses to interfaces, saving on session handles.
         Result convertToDomain();
+        ValueOrResult<Handle> cloneCurrentObject();
+        u16 queryPointerSize();
+
+        void setInvokeVersionNew() { mInvokeVersion = true; }
+        bool getInvokeVersion() { return mInvokeVersion; }
+        void setNoPointerSize() { mNoPointerSize = true; }
 
         Handle toHandle() {
             Handle handle = mSession;
@@ -186,16 +188,16 @@ namespace hk::sf {
     public:
         Request(Service* service, u32 command)
             : mCommandId(command)
-            , mServerPointerSize(service->pointerBufferSize()) { }
+            , mServerPointerSize(service->queryPointerSize()) { }
         template <typename T>
         Request(Service* service, u32 command, const T* data)
             : mCommandId(command)
-            , mServerPointerSize(service->pointerBufferSize())
+            , mServerPointerSize(service->queryPointerSize())
             , mData(cast<const u8*>(data), sizeof(T)) { }
         template <typename T>
         Request(Service* service, u32 command, const Span<T>& data)
             : mCommandId(command)
-            , mServerPointerSize(service->pointerBufferSize())
+            , mServerPointerSize(service->queryPointerSize())
             , mData(cast<const u8*>(data.data()), data.size_bytes()) { }
 
         constexpr void setDomainClose() {

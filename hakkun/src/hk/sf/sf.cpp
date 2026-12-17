@@ -5,7 +5,18 @@
 
 namespace hk::sf {
 
-    u16 Service::pointerBufferSize() {
+    Result Service::convertToDomain() {
+        mObject = HK_TRY(invokeControl(Request(this, 0), inlineDataExtractor<u32>()));
+
+        return ResultSuccess();
+    }
+
+    ValueOrResult<Handle> Service::cloneCurrentObject() {
+        Request req = Request(nullptr, this, 2);
+        return invokeControl(forward<Request>(req), moveHandleExtractor());
+    }
+
+    u16 Service::queryPointerSize() {
         if (mInvokeVersion == true or mNoPointerSize)
             return 0;
 
@@ -13,12 +24,6 @@ namespace hk::sf {
             return mPointerBufferSize;
         Request req = Request(nullptr, this, 3);
         return mPointerBufferSize = HK_UNWRAP(invokeControl(forward<Request>(req), inlineDataExtractor<u16>()));
-    }
-
-    Result Service::convertToDomain() {
-        mObject = HK_TRY(invokeControl(Request(this, 0), inlineDataExtractor<u32>()));
-
-        return ResultSuccess();
     }
 
     Result Service::release() {

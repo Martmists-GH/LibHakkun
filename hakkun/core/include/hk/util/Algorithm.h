@@ -292,4 +292,23 @@ namespace hk::util {
         }
     }
 
+    template <typename T>
+        requires ctIsIntegral<T>
+    constexpr T swapEndian(T value) {
+        u8 data[sizeof(T)] { 0 };
+        IntegerTraits<T>::toBytes(data, value);
+
+        reverseCopy(data, sizeof(T));
+
+        return IntegerTraits<T>::fromBytes(data);
+    }
+
+    template <typename T>
+        requires ctIsIntegral<T>
+    constexpr T toEndian(T value, hk::Endian endian) {
+        if (endian == hk::Endian::Native)
+            return value;
+        return swapEndian(value);
+    }
+
 } // namespace hk::util

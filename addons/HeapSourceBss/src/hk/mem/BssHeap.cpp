@@ -10,7 +10,8 @@ namespace hk::mem {
     __attribute__((aligned(cPageSize))) static u8 sMainHeapMem[cHeapSize] { 0 };
 
     void initializeMainHeap() {
-        sMainHeap.initialize(sMainHeapMem, cHeapSize);
+        sMainHeap.initialize(sMainHeapMem, cHeapSize,
+            (ExpHeapCreateOption_ThreadSafe * HAKKUN_BSS_HEAP_THREAD_SAFE) | (ExpHeapCreateOption_ZeroClear * HAKKUN_BSS_HEAP_ZEROCLEAR) | (ExpHeapCreateOption_DebugFill * HAKKUN_BSS_HEAP_DEBUGFILL));
     }
 #endif
 

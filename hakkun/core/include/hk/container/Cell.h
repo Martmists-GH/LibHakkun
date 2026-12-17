@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hk/diag/diag.h"
 #include "hk/prim/CellOperations.h"
 #include "hk/util/TypeName.h"
 

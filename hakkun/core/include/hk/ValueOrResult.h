@@ -76,6 +76,14 @@ namespace hk {
             construct_at(&mValue, forward<T>(value));
         }
 
+        constexpr ValueOrResult(ValueOrResult<T>&& old)
+            : mHasValue(old.mHasValue) {
+            if (mHasValue)
+                construct_at(&mValue, move(old.disown()));
+            else
+                mResult = old.mResult;
+        }
+
         constexpr ~ValueOrResult() {
             if (hasValue())
                 mValue.~T();
@@ -187,6 +195,17 @@ namespace hk {
 
         constexpr ValueOrResult(T& value)
             : ValueOrResult(&value) { }
+
+        constexpr ValueOrResult(ValueOrResult<T&>&& old)
+            : mHasValue(old.mHasValue) {
+            if (mHasValue) {
+                mValueReference = old.mValueReference;
+
+                old.mHasValue = false;
+                construct_at(&old.mResult, MAKE_RESULT(diag::ResultValueDisowned()));
+            } else
+                mResult = old.mResult;
+        }
 
         constexpr bool hasValue() const { return mHasValue; }
 
@@ -428,7 +447,7 @@ namespace hk {
         const _ResultT _result_temp = ::hk::detail::ResultChecker<_ResultT, _ValueT, #VALUE __VA_OPT__(",") #__VA_ARGS__, __FILE__, __LINE__, _column>::check(::forward<_ValueT>(_value_temp)); \
         if (_result_temp.failed()) {                                                                                                                                                            \
             using namespace ::hk::detail::DefaultFailedByResult;                                                                                                                                \
-            _FailedByResult = true;                                                                                                                                                             \
+            _FailedByResult = _result_temp;                                                                                                                                                     \
             return _result_temp;                                                                                                                                                                \
         }                                                                                                                                                                                       \
         ::hk::detail::getTryExpressionValue(::move(_value_temp));                                                                                                                               \
